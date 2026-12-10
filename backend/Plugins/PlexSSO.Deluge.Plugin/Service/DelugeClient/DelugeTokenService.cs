@@ -53,7 +53,9 @@ namespace PlexSSO.Deluge.Plugin.Service.DelugeClient
             return new AuthenticationToken(
                 DelugeCookieName,
                 cookie.Value.Value,
-                cookie.Expires ?? DateTimeOffset.Now.AddDays(Constants.RedirectCookieExpireDays)
+                cookie.Expires ?? DateTimeOffset.Now.AddDays(Constants.RedirectCookieExpireDays),
+                // Kept readable by script, as it always has been, for compatibility with Deluge's web UI
+                httpOnly: false
             );
         }
 

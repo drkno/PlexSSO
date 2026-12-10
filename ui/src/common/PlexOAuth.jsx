@@ -120,11 +120,15 @@ class PlexOAuth extends EventEmitter {
         };
     }
 
-    async login(rememberMe, service, location, existingToken = null) {
-        const token = existingToken || await this._getPlexToken();
-        const csrfCookie = Cookie.getCookiesForString(document.cookie)
+    _getCsrfToken() {
+        return Cookie.getCookiesForString(document.cookie)
             .filter(cookie => cookie.getName() === CsrfHeaderName)
             .map(cookie => cookie.getValue())[0] || '';
+    }
+
+    async login(rememberMe, service, location, existingToken = null) {
+        const token = existingToken || await this._getPlexToken();
+        const csrfCookie = this._getCsrfToken();
         const response = await fetch('/api/v2/login', {
             method: 'POST',
             headers: {
@@ -147,7 +151,12 @@ class PlexOAuth extends EventEmitter {
     }
 
     async logout() {
-        await fetch('/api/v2/logout');
+        await fetch('/api/v2/logout', {
+            method: 'POST',
+            headers: {
+                [CsrfHeaderName]: this._getCsrfToken()
+            }
+        });
         localStorage.removeItem('plex_token');
         this._setLoggedInStatus({
             success: true,

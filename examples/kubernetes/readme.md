@@ -158,6 +158,9 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/auth-url: https://plexsso.my.domain/api/v2/sso
     nginx.ingress.kubernetes.io/auth-signin: https://plexsso.my.domain/eic
+    nginx.ingress.kubernetes.io/auth-snippet: |
+      proxy_set_header X-PlexSSO-For eic;
+      proxy_set_header X-PlexSSO-Original-URI $request_uri;
   name: eic-my-domain
 spec:
   ingressClassName: nginx
@@ -166,6 +169,7 @@ spec:
 Note the following things:
 
 1. auth-url has to point to api/v2/sso on the plexsso instance used. This is the endpoint that tests if you're already authed.
-2. auth-signin url has to point to a subdirectory that matches the service name in plexsso's config.json. This value is then used to test against the service name and redirect you back to your proper subdomain on successful authentication and authorisation.
+2. auth-snippet **must** set `X-PlexSSO-For` (to the service name in plexsso's config.json) and `X-PlexSSO-Original-URI`. ingress-nginx forwards the client's own request headers to the auth-url, so if these are not set here a client can send any value it likes and skip your `accessControls` rules entirely. Snippet annotations must be allowed by your ingress controller (`allow-snippet-annotations: "true"`, and `annotations-risk-level: Critical` on newer versions).
+3. auth-signin url has to point to a subdirectory that matches the service name in plexsso's config.json. This value is then used to test against the service name and redirect you back to your proper subdomain on successful authentication and authorisation.
 
 At this point you should be able to visit your protected service, get redirected to the plexsso instance, log into plex if necessary, and then be redirected back to your protected service. To test failures, edit the plexsso instance's config.json and add your plex username to the "exempt" array for the service to make sure it's blocking how you expect (this will require a restart of the plexsso pod).
