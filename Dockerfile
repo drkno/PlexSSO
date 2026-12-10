@@ -1,4 +1,4 @@
-FROM node:current-alpine AS react-builder
+FROM node:26-alpine AS react-builder
 COPY ./ui /ui
 WORKDIR /ui
 RUN rm -f /usr/local/bin/yarn* && \
@@ -6,7 +6,7 @@ RUN rm -f /usr/local/bin/yarn* && \
     corepack yarn && \
     corepack yarn build
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS aspnet-builder
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS aspnet-builder
 COPY ./backend /backend
 WORKDIR /backend
 RUN dotnet restore && \
@@ -14,7 +14,7 @@ RUN dotnet restore && \
     rm build/ui/index.html
 COPY --from=react-builder /ui/build /backend/build/ui
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 COPY --from=aspnet-builder /backend/build /app
 RUN mkdir -p /config && \

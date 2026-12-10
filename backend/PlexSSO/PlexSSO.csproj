@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
     <PropertyGroup>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <TypeScriptCompileBlocked>true</TypeScriptCompileBlocked>
         <TypeScriptToolsVersion>Latest</TypeScriptToolsVersion>
         <IsPackable>false</IsPackable>
@@ -13,13 +13,12 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
-        <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="10.0.16" />
-        <PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="10.0.16" />
-        <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.22.0" />
-        <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.22.0" />
+        <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
+        <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="11.0.1" />
+        <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.25.0" />
+        <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
         <!-- Pinned above the version IdentityModel pulls in: GHSA-jhxf-6qff-p2jg -->
-        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+        <PackageReference Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     </ItemGroup>
 
     <ItemGroup>
