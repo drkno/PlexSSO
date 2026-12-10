@@ -79,6 +79,24 @@ public class ConfigurationService : IConfigurationService
     private static void SaveConfig<T>(string configFile, T config)
     {
         File.WriteAllText(configFile, JsonSerializer.Serialize(config, SerializerConfig), Encoding.UTF8);
+        RestrictPermissions(configFile);
+    }
+
+    // Config files can hold secrets (OIDC signing key, service API keys), so keep them owner-only
+    private static void RestrictPermissions(string configFile)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+        try
+        {
+            File.SetUnixFileMode(configFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+        {
+            Console.WriteLine($"WARNING: could not restrict permissions on {configFile}: {e.Message}");
+        }
     }
 
     private static void UpdateConfigWithCliOptions<T>(ref T config, IConfiguration configuration)

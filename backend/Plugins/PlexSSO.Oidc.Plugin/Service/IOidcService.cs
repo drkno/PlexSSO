@@ -22,6 +22,20 @@ public interface IOidcService
     /// not permitted (see <see cref="IsRedirectUriAllowed"/>). Callers must not redirect the user
     /// anywhere on a null result.
     /// </summary>
-    string CreateAuthorizationCode(Identity identity, string clientId, string redirectUri, string nonce);
-    OidcTokenResponse ExchangeCodeForToken(string issuer, string code, string clientId, string redirectUri);
+    string CreateAuthorizationCode(Identity identity, string clientId, string redirectUri, string nonce,
+                                   string codeChallenge = null);
+
+    /// <summary>
+    /// Redeems a code. Returns null unless the code is valid, unexpired, issued to clientId/redirectUri, the
+    /// client authenticated with its secret (if it has one), and codeVerifier satisfies the PKCE challenge
+    /// (if one was sent to /oidc/authorize).
+    /// </summary>
+    OidcTokenResponse ExchangeCodeForToken(string issuer, string code, string clientId, string redirectUri,
+                                           string clientSecret = null, string codeVerifier = null);
+
+    /// <summary>The accessControls service name that logins for clientId are checked against.</summary>
+    string GetServiceName(string clientId);
+
+    /// <summary>True if a bearer token audience names a client this provider may have issued tokens to.</summary>
+    bool IsKnownAudience(string audience);
 }

@@ -58,6 +58,20 @@ public class AuthenticationValidatorTest
     [TestCase("/admin", "/user/admin", false)]
     [TestCase("/admin/", "/admin", false)]
     [TestCase("/admin/", "/admin/dashboard", true)]
+    // Encoded / non-normalized forms the upstream service would still route to /admin
+    [TestCase("/admin", "/%61dmin", true)]
+    [TestCase("/admin", "/%2561dmin", true)]
+    [TestCase("/admin", "//admin", true)]
+    [TestCase("/admin", "/./admin", true)]
+    [TestCase("/admin", "/x/../admin", true)]
+    [TestCase("/admin", "/../admin", true)]
+    [TestCase("/admin", "/admin;jsessionid=1", true)]
+    [TestCase("/admin", "\\admin", true)]
+    [TestCase("/admin", "/admin?x=1", true)]
+    [TestCase("/admin", "/admin%2Fsettings", true)]
+    [TestCase("/admin", "https://status.domain.com/admin", true)]
+    [TestCase("/admin", "/administrator", false)]
+    [TestCase("/admin", "/user?next=/admin", false)]
     public void Validate_PathMatching_CaseInsensitiveAndSegmentBased(string rulePath, string requestPath, bool shouldMatch)
     {
         var validator = CreateValidator();

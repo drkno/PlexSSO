@@ -20,7 +20,8 @@ namespace PlexSSO.Controllers
             _logger = logger;
         }
 
-        [HttpGet]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<BasicResponse> Logout()
         {
             try

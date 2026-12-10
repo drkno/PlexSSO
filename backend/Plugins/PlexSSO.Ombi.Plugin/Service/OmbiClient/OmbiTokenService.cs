@@ -35,7 +35,8 @@ namespace PlexSSO.Ombi.Plugin.Service.OmbiClient
         {
             
             var request = new HttpRequestMessage(HttpMethod.Post, GetHostname() + "/api/v1/token/plextoken");
-            request.Content = new StringContent($"{{\"plexToken\":\"{identity.AccessToken.Value}\"}}", Encoding.UTF8, "application/json");
+            request.Content = new StringContent(
+                JsonSerializer.Serialize(new { plexToken = identity.AccessToken.Value }), Encoding.UTF8, "application/json");
             request.Headers.Add("Accept", "application/json");
 
             var response = await _httpClient.SendAsync(request);
@@ -59,7 +60,9 @@ namespace PlexSSO.Ombi.Plugin.Service.OmbiClient
                 "Auth",
                 ombiResponse.AccessToken,
                 DateTimeOffset.Now.AddDays(Constants.RedirectCookieExpireDays),
-                "/auth/cookie");
+                "/auth/cookie",
+                // Ombi's frontend reads this cookie from JavaScript at /auth/cookie, so it cannot be HttpOnly
+                httpOnly: false);
         }
 
         private string GetHostname()

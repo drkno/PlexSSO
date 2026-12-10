@@ -23,4 +23,8 @@ public class OidcWellKnown {
     public string[] SubjectTypesSupported { get; set; }
     [JsonPropertyName("id_token_signing_alg_values_supported")]
     public string[] IdTokenSigningAlgValuesSupported { get; set; }
+    [JsonPropertyName("code_challenge_methods_supported")]
+    public string[] CodeChallengeMethodsSupported { get; set; }
+    [JsonPropertyName("token_endpoint_auth_methods_supported")]
+    public string[] TokenEndpointAuthMethodsSupported { get; set; }
 }

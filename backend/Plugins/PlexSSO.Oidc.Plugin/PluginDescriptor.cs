@@ -1,9 +1,11 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using System.Linq;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using PlexSSO.Oidc.Plugin.Model;
 using PlexSSO.Oidc.Plugin.Service;
 using PlexSSO.Plugin;
+using PlexSSO.Service.Config;
 
 namespace PlexSSO.Oidc.Plugin;
 
@@ -19,12 +21,18 @@ public class PluginDescriptor : IPlugin
             .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, _ => { });
 
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-            .Configure<IOidcService>((options, oidcService) =>
+            .Configure<IOidcService, IConfigurationService>((options, oidcService, configurationService) =>
             {
+                var issuer = configurationService.GetPluginConfig<OidcConfig>(OidcConstants.PluginName).Issuer;
+                // Keep the standard OIDC claim names (sub, email, ...) rather than mapping them to WS-* URIs
+                options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
-                    ValidateIssuer = false,
-                    ValidateAudience = false,
+                    // The issuer can only be pinned when configured; otherwise it is derived per-request from Host
+                    ValidateIssuer = !string.IsNullOrWhiteSpace(issuer),
+                    ValidIssuer = issuer?.TrimEnd('/'),
+                    ValidateAudience = true,
+                    AudienceValidator = (audiences, _, _) => audiences.Any(oidcService.IsKnownAudience),
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = oidcService.GetSigningKey()

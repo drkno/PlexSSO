@@ -10,6 +10,7 @@ using PlexSSO.Model.API;
 using PlexSSO.Model.Internal;
 using PlexSSO.Model.Types;
 using PlexSSO.Service;
+using PlexSSO.Service.Auth;
 using PlexSSO.Service.Config;
 
 namespace PlexSSO.Controllers
@@ -23,14 +24,17 @@ namespace PlexSSO.Controllers
 
         private readonly IConfigurationService _configurationService;
         private readonly IEnumerable<ITokenService> _tokenServices;
+        private readonly IAuthValidator _authValidator;
         private readonly ILogger<RedirectController> _logger;
 
         public RedirectController(IConfigurationService configurationService,
                                   IEnumerable<ITokenService> tokenServices,
+                                  IAuthValidator authValidator,
                                   ILogger<RedirectController> logger)
         {
             _configurationService = configurationService;
             _tokenServices = tokenServices;
+            _authValidator = authValidator;
             _logger = logger;
         }
 
@@ -50,7 +54,11 @@ namespace PlexSSO.Controllers
             var redirectComponents = GetRedirectComponents(location);
             int redirectStatus;
 
-            var service = _tokenServices.FirstOrDefault(tokenService => tokenService.Matches(redirectComponents));
+            // Only mint a service session for users who are allowed into that service; everyone else just gets the
+            // plain redirect, and the reverse proxy will then send them to login or show the block message.
+            var service = IsAllowedToAccess(location)
+                ? _tokenServices.FirstOrDefault(tokenService => tokenService.Matches(redirectComponents))
+                : null;
 
             AuthenticationToken authToken;
             if (service != null && (authToken = await service.GetServiceToken(Identity)) != null)
@@ -66,6 +74,20 @@ namespace PlexSSO.Controllers
             return new BasicResponse(true);
         }
 
+        private bool IsAllowedToAccess(string location)
+        {
+            if (!Identity.IsAuthenticated)
+            {
+                return false;
+            }
+            var spl = location.Split('/');
+            var response = _authValidator.ValidateAuthenticationStatus(
+                Identity,
+                new ServiceName(spl[0]),
+                new ServiceUri("/" + string.Join('/', spl[1..])));
+            return response.LoggedIn && !response.AccessBlocked;
+        }
+
         private int GenerateRedirect(AuthenticationToken authenticationToken,
                                      (Protocol, string, string) redirectComponents)
         {
@@ -77,12 +99,12 @@ namespace PlexSSO.Controllers
             var redirectSuccess = Response.Headers.TryAdd("Location", protoString + host + location);
             Response.Cookies.AppendWithoutEncoding(authenticationToken.CookieName, authenticationToken.CookieValue, new CookieOptions
             {
-                HttpOnly = false,
+                HttpOnly = authenticationToken.HttpOnly,
                 SameSite = SameSiteMode.Lax,
                 Expires = authenticationToken.Expires,
                 Domain = _configurationService.Config.CookieDomain,
                 Path = "/",
-                Secure = false
+                Secure = protocol == Protocol.Https
             });
             _logger.LogInformation("Performing service specific redirect to '{location}' with status {status}. Added Location header = {added}",
                 StripLineBreaks(location), authenticationToken.StatusCode, redirectSuccess);

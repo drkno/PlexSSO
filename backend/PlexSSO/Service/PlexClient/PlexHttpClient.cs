@@ -125,7 +125,8 @@ namespace PlexSSO.Service.PlexClient
             response.EnsureSuccessStatusCode();
 
             var value = await response.Content.ReadAsStringAsync();
-            _logger.LogTrace("Request: {request}\n\nResponse: {value}", request, value);
+            // Never log the request itself: its headers contain the user's Plex token
+            _logger.LogTrace("Request: {method} {uri}\n\nResponse: {value}", request.Method, request.RequestUri, value);
             return value;
         }
 

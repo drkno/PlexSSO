@@ -21,6 +21,19 @@ public class OidcClient
     /// these entries.
     /// </summary>
     public string[] RedirectUris { get; set; } = [];
+
+    /// <summary>
+    /// Optional. When set, /oidc/token requires the client to authenticate with this secret, sent either as
+    /// the client_secret form field or via HTTP Basic authentication. Strongly recommended for any
+    /// server-side relying party.
+    /// </summary>
+    public string ClientSecret { get; set; }
+
+    /// <summary>
+    /// Optional. The service name (as used for the accessControls section of config.json) that this
+    /// client's logins are checked against. Defaults to <see cref="ClientId"/>.
+    /// </summary>
+    public string ServiceName { get; set; }
 }
 
 public class OidcConfig
@@ -54,4 +67,17 @@ public class OidcConfig
     /// docs/oidc-plugin.md for a full explanation.
     /// </summary>
     public bool TrustCookieDomainClients { get; set; } = false;
+
+    /// <summary>
+    /// Optional. The public issuer URL of this provider (e.g. "https://login.example.com"). When set, it is used
+    /// for the "iss" claim and discovery document instead of the request's Host header, and bearer tokens
+    /// presented to /oidc/userinfo must carry this issuer.
+    /// </summary>
+    public string Issuer { get; set; }
+
+    /// <summary>
+    /// When true, every /oidc/authorize request must include an S256 PKCE code_challenge. Clients that send a
+    /// code_challenge always have it enforced at /oidc/token, regardless of this setting.
+    /// </summary>
+    public bool RequirePkce { get; set; } = false;
 }

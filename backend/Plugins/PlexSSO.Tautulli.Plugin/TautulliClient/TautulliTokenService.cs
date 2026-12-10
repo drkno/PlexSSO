@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -43,10 +44,13 @@ namespace PlexSSO.Tautulli.Plugin.TautulliClient
             var hostname = GetHostname();
 
             var request = new HttpRequestMessage(HttpMethod.Post, hostname + "/auth/signin");
-            request.Content = new StringContent(
-                $"username=&password=&token={identity.AccessToken.Value}&remember_me=1",
-                Encoding.UTF8,
-                "application/x-www-form-urlencoded");
+            request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["username"] = "",
+                ["password"] = "",
+                ["token"] = identity.AccessToken.Value,
+                ["remember_me"] = "1"
+            });
             request.Headers.Add("Accept", "application/json");
             request.Headers.Add("User-Agent", "PlexSSO/2");
             request.Headers.Add("X-Api-Key", GetApiKey());

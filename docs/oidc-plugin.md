@@ -19,11 +19,15 @@ rejected until you add at least one entry.
   "clients": [
     {
       "clientId": "jellyfin",
+      "clientSecret": "a-long-random-secret",
+      "serviceName": "jellyfin",
       "redirectUris": [
         "https://jellyfin.example.com/sso/OID/redirect/jellyfin"
       ]
     }
   ],
+  "issuer": "https://login.example.com",
+  "requirePkce": false,
   "trustCookieDomainClients": false
 }
 ```
@@ -31,6 +35,8 @@ rejected until you add at least one entry.
 | Property | Description |
 |----------|-------------|
 | `clientId` | The exact `client_id` value the relying party will send. |
+| `clientSecret` | Optional, but strongly recommended. When set, `/oidc/token` only redeems codes for this client if it authenticates with this secret (`client_secret_basic` or `client_secret_post`). Without a secret (or PKCE), anyone who intercepts an authorization code can redeem it. PlexSSO logs a warning on startup for clients with neither. |
+| `serviceName` | Optional. The `accessControls` service name (from `config.json`) this client's logins are checked against. Defaults to `clientId`. |
 | `redirectUris` | The complete, exact `redirect_uri` value(s) this client may use. Matching is byte-for-byte - no prefixes, wildcards, or partial-path matches. If your relying party can redirect to more than one callback URL, list every one explicitly. |
 
 A request to `/oidc/authorize` is only honoured — i.e. an authorization code is minted and the
@@ -39,8 +45,24 @@ match for an entry above. Any other request is rejected with
 `400 {"error":"unauthorized_client"}` and the browser is **not** redirected anywhere, so a
 malicious `redirect_uri` can never be used to exfiltrate a code for the logged-in user.
 
-The same registry is consulted again at `/oidc/token`, in addition to the existing check that the
-`client_id`/`redirect_uri` submitted there match what was submitted to `/oidc/authorize`.
+At `/oidc/token`, the `client_id`/`redirect_uri` must match what was submitted to
+`/oidc/authorize`, the client must authenticate with its `clientSecret` (if it has one), and the
+`code_verifier` must match the PKCE `code_challenge` (if one was sent).
+
+## Access control
+
+Before issuing a code, `/oidc/authorize` applies the same checks as the nginx `auth_request`
+endpoint: users without access to your Plex server, and users blocked by an `accessControls` rule
+for the client's `serviceName` (evaluated against path `/`), are sent back to the client with
+`error=access_denied`.
+
+## Issued tokens
+
+ID/access tokens contain the standard OIDC claims (`sub`, `preferred_username`, `name`, `email`,
+`picture`, `nonce`) plus PlexSSO's `AccessTier`, `Username`, `DisplayName`, `Email` and
+`Thumbnail` claims. The user's Plex access token is **never** included. Bearer tokens presented to
+`/oidc/userinfo` must have been issued to a known client (`aud`), and to the configured `issuer`
+when one is set.
 
 ## Trusting your whole cookie domain instead (`trustCookieDomainClients`)
 
@@ -78,5 +100,7 @@ is not listed in `clients`**. `clients` entries are still honoured and are still
 | `enabled` | Master on/off switch for the plugin's endpoints. Defaults to `true`. See also [Disabling plugins](../Readme.md#disabling-plugins) to prevent the plugin's routes from being registered at all. |
 | `accessTokenLifetimeSeconds` | Lifetime of issued access/ID tokens, in seconds. Default `3600`. |
 | `authorizationCodeLifetimeSeconds` | Lifetime of an authorization code before it expires (and before it is evicted from memory). Default `600`. |
+| `issuer` | Optional. The public URL of PlexSSO (e.g. `https://login.example.com`). When set it is used for the `iss` claim and discovery document instead of the request's `Host` header, and is enforced on bearer tokens. Recommended. |
+| `requirePkce` | When `true`, every `/oidc/authorize` request must include an S256 `code_challenge`. Default `false`; a `code_challenge` that is sent is always enforced. |
 | `signingKeySizeBits` | RSA key size used to sign tokens. Default `2048`. |
 | `signingKey` | Auto-generated and persisted on first run - do not set manually. |

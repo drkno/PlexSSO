@@ -81,6 +81,7 @@ public class AuthenticationValidator(
                                                   out AccessControl accessControl)
     {
         var controls = GetAccessControls(serviceName);
+        var normalizedPath = PathNormalizer.Normalize(serviceUri?.Value);
         var matching = controls
             .Where(control =>
             {
@@ -92,7 +93,7 @@ public class AuthenticationValidator(
                     return false;
                 }
 
-                var path = serviceUri.Value;
+                var path = normalizedPath;
                 // Case-insensitive to prevent /Admin bypassing a match to /admin
                 if (!path.StartsWith(control.Path, System.StringComparison.OrdinalIgnoreCase)) {
                     return false;

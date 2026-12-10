@@ -18,7 +18,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=aspnet-builder /backend/build /app
 RUN mkdir -p /config && \
-    chmod 777 /config
+    chmod 700 /config
 ENTRYPOINT ["dotnet", "PlexSSO.dll", "--config", "/config/"]
 EXPOSE 4200
 VOLUME [ "/config" ]

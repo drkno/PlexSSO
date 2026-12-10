@@ -9,18 +9,21 @@ namespace PlexSSO.Model.Internal
         public DateTimeOffset Expires { get; }
         public string Location { get; }
         public int StatusCode { get; }
+        public bool HttpOnly { get; }
 
         public AuthenticationToken(in string cookieName,
                                    in string cookieValue,
                                    in DateTimeOffset expires, 
                                    in string location = "",
-                                   in int statusCode = 302)
+                                   in int statusCode = 302,
+                                   in bool httpOnly = true)
         {
             CookieName = cookieName;
             CookieValue = cookieValue;
             Expires = expires;
             Location = location;
             StatusCode = statusCode;
+            HttpOnly = httpOnly;
         }
     }
 }

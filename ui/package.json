@@ -24,5 +24,8 @@
         "not ie <= 11",
         "not op_mini all"
     ],
-    "packageManager": "yarn@4.18.0"
+    "packageManager": "yarn@4.18.0",
+    "resolutions": {
+        "node-gyp": "^13.2.0"
+    }
 }
