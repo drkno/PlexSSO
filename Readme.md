@@ -80,6 +80,8 @@ By default PlexSSO is configurable using a configuration stored in the `config.j
 | `twoFactorExempt` | Optional array of Plex usernames allowed to log in without two-factor authentication when `requireTwoFactorAuthentication` is enabled. |
 | `twoFactorRequiredMessage` | Optional message shown to users blocked because they do not have two-factor authentication enabled. |
 | `defaultAccessDeniedMessage` | The default message to show when an request is blocked but not by a rule. |
+| `adminPanelEnabled` | Optional, defaults to `false`. Enables the [admin panel](#admin-panel) for the Plex server owner. |
+| `adminPanelRequireTwoFactor` | Optional, defaults to `true`. Requires the owner to have two-factor authentication on their Plex account to use the admin panel. |
 
 ### Access Control Service Rules
 
@@ -93,6 +95,16 @@ By default PlexSSO is configurable using a configuration stored in the `config.j
 | `ombiPublicHostname` | The public facing hostname of Ombi (if present), must be reachable from PlexSSO. Will authenticate the user with Ombi using Ombi's native authentication allowing them to use their own account with the SSO. |
 | `tautulliPublicHostname` | The public facing hostname of Tautulli/PlexPy (if present), must be reachable from PlexSSO. Will authenticate the user with Tautulli using Tautulli's native authentication allowing them to use their own account with the SSO. |
 | `tautulliApiKey` | The API Key for Tautulli (if present). Required for Tautulli v2.17.1+ to bypass/validate CSRF token checks during login. Alternatively, configure `apiKey` inside `tautulli.config.json` plugin config file. |
+
+## Admin Panel
+
+The admin panel is **off by default**. To use it, set `"adminPanelEnabled": true` in `config.json` and restart. It lets whoever holds the server owner's Plex account change PlexSSO's configuration, so only turn it on if that account is well protected.
+
+When enabled, the server owner can change most of `config.json` and the plugin config files at runtime from `/sso/admin`: messages, access rules, two-factor settings, the Plex server identifier, integrations (Ombi, Overseerr, Tautulli, Deluge), OIDC clients and which plugins load. Only users whose Plex access tier is `Owner` can open it or use its API (`/api/v2/admin/...`), and by default they must also have two-factor authentication enabled on their Plex account (set `"adminPanelRequireTwoFactor": false` to allow it without). Neither of these two settings, nor `plexPreferencesFile` (a path on the host), can be changed from the panel.
+
+Changes apply immediately, except the cookie domain and enabling or disabling plugins, which take effect after a restart. Changing the Plex server identifier signs out everyone whose session was for the previous server. Settings passed on the command line are shown read-only, since they override the file on every start. Secrets (API keys, OIDC client secrets and the signing key) are never sent to the browser.
+
+Block messages may contain basic HTML (bold, italics, lists, `http`/`https`/`mailto` links). Anything else, including scripts, styles and images, is removed before it is shown.
 
 ## Retrieving Plex Server Identifier
 

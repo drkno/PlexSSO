@@ -1,41 +1,29 @@
-import React, { Component } from 'react';
+import React, { lazy, Suspense } from 'react';
 import LoginPage from './pages/login-page';
-import LoadingPlaceholder from './common/components/loading-placeholder';
-import './App.css';
+import { PosterBackdrop } from './common/components/ticket/Ticket';
+import { BlockedTicket, LoadingTicket } from './pages/login-page/views';
 
-const asyncComponent = importComponent => {
-    class AsyncComponent extends Component {
-        constructor(props) {
-            super(props);
-            this.state = {
-                component: null
-            };
-        }
+const AdminPage = lazy(() => import('./pages/sso-admin-page'));
 
-        async componentDidMount() {
-            const { default: component } = await importComponent();
-            this.setState({
-                component: component
-            });
-        }
+const AccessDeniedPage = () => (
+    <PosterBackdrop muted>
+        <BlockedTicket />
+    </PosterBackdrop>
+);
 
-        render() {
-            const C = this.state.component;
-            return C ? <C {...this.props} /> : <LoadingPlaceholder />;
-        }
+const App = () => {
+    const path = window.location.pathname;
+    if (path.startsWith('/sso/403')) {
+        return <AccessDeniedPage />;
     }
-    return AsyncComponent;
+    if (path.startsWith('/sso/admin')) {
+        return (
+            <Suspense fallback={<PosterBackdrop><LoadingTicket /></PosterBackdrop>}>
+                <AdminPage />
+            </Suspense>
+        );
+    }
+    return <LoginPage />;
 };
-
-let App;
-if (window.location.pathname.startsWith('/sso/403')) {
-    App = asyncComponent(() => import('./pages/access-denied-page'));
-}
-else if (window.location.pathname.startsWith('/sso/admin')) {
-    App = asyncComponent(() => import('./pages/sso-admin-page'));
-}
-else {
-    App = LoginPage;
-}
 
 export default App;

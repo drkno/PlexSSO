@@ -49,6 +49,18 @@ namespace PlexSSO.Model.Internal
         /// </summary>
         public Username[] TwoFactorExempt { get; set; } = Array.Empty<Username>();
 
+        /// <summary>
+        /// Opt-in: enables the admin panel (/sso/admin) and its API for the Plex server owner. Off by default, since it
+        /// lets whoever holds the owner's Plex account change PlexSSO's configuration. Only settable in config.json.
+        /// </summary>
+        public bool AdminPanelEnabled { get; set; } = false;
+
+        /// <summary>
+        /// When the admin panel is enabled, require the owner to have two-factor authentication on their Plex account
+        /// to use it. Only settable in config.json.
+        /// </summary>
+        public bool AdminPanelRequireTwoFactor { get; set; } = true;
+
         public string TwoFactorRequiredMessage { get; set; } =
             "Two-factor authentication must be enabled on your Plex account to use this service.";
 
@@ -78,6 +90,8 @@ namespace PlexSSO.Model.Internal
                    $"CookieDomain = {CookieDomain}\n" +
                    $"DisabledPlugins = [{string.Join(',', DisabledPlugins)}]\n" +
                    $"RequireTwoFactorAuthentication = {RequireTwoFactorAuthentication}\n" +
+                   $"AdminPanelEnabled = {AdminPanelEnabled}\n" +
+                   $"AdminPanelRequireTwoFactor = {AdminPanelRequireTwoFactor}\n" +
                    $"TwoFactorExempt = [{string.Join(',', (IEnumerable<Username>) TwoFactorExempt ?? [])}]\n" +
                    $"AccessControls = {{\n{accessControls}\n}}\n" +
                    $"DefaultAccessDeniedMessage = {DefaultAccessDeniedMessage}";
