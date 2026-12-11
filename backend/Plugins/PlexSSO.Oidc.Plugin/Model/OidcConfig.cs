@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using PlexSSO.Plugin;
 
 namespace PlexSSO.Oidc.Plugin.Model;
 
@@ -27,6 +28,7 @@ public class OidcClient
     /// the client_secret form field or via HTTP Basic authentication. Strongly recommended for any
     /// server-side relying party.
     /// </summary>
+    [Secret]
     public string ClientSecret { get; set; }
 
     /// <summary>
@@ -41,6 +43,7 @@ public class OidcConfig
     public bool Enabled { get; set; } = true;
     public int AccessTokenLifetimeSeconds { get; set; } = 3600;
     public int AuthorizationCodeLifetimeSeconds { get; set; } = 600;
+    [Secret]
     public string SigningKey { get; set; }
     public int SigningKeySizeBits { get; set; } = 2048;
 

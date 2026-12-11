@@ -250,3 +250,6 @@ backend/.fake/
 **/TestResults/*
 
 **/.DS_Store
+
+# Local Claude Code dev-server launcher
+.claude/launch.json

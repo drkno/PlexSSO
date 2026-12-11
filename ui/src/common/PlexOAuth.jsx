@@ -1,4 +1,4 @@
-import Cookie from './Cookie';
+import { getCsrfToken } from './api';
 import { sleep } from './utils';
 
 const PlexHeaders = {
@@ -60,7 +60,7 @@ class PlexLoginWindow {
     }
 
     isHidden() {
-        return this._window && this._window.closed;
+        return !!this._window && this._window.closed;
     }
 }
 
@@ -69,6 +69,13 @@ class PlexOAuth extends EventEmitter {
         super();
         this._window = new PlexLoginWindow();
         this._loggedInStatus = null;
+        this._cancelled = false;
+    }
+
+    /** Stops waiting for the Plex pop-up. */
+    cancelLogin() {
+        this._cancelled = true;
+        this._window.hide();
     }
 
     _setLoggedInStatus(status) {
@@ -80,13 +87,17 @@ class PlexOAuth extends EventEmitter {
 
     async _getPlexToken() {
         try {
+            this._cancelled = false;
             this._window.show();
 
             const {pin, code} = await this._getPlexOAuthPin();
-            this._window.goTo(`https://app.plex.tv/auth/#!?clientID=${PlexHeaders['X-Plex-Client-Identifier']}&code=${code}`);
-            
+            const authUrl = `https://app.plex.tv/auth/#!?clientID=${PlexHeaders['X-Plex-Client-Identifier']}&code=${code}`;
+            // Lets the page offer a plain link when the browser blocked the pop-up
+            this.emit('authUrl', authUrl);
+            this._window.goTo(authUrl);
+
             let token = null;
-            while(true) {
+            while(!this._cancelled) {
                 const response = await fetch(`https://plex.tv/api/v2/pins/${pin}`, {
                     headers: PlexHeaders
                 });
@@ -120,15 +131,13 @@ class PlexOAuth extends EventEmitter {
         };
     }
 
-    _getCsrfToken() {
-        return Cookie.getCookiesForString(document.cookie)
-            .filter(cookie => cookie.getName() === CsrfHeaderName)
-            .map(cookie => cookie.getValue())[0] || '';
-    }
-
     async login(rememberMe, service, location, existingToken = null) {
         const token = existingToken || await this._getPlexToken();
-        const csrfCookie = this._getCsrfToken();
+        if (!token) {
+            // The pop-up was closed or the wait was cancelled before Plex returned a token
+            return { success: false, loggedIn: false, accessBlocked: false, cancelled: true };
+        }
+        const csrfCookie = getCsrfToken();
         const response = await fetch('/api/v2/login', {
             method: 'POST',
             headers: {
@@ -154,7 +163,7 @@ class PlexOAuth extends EventEmitter {
         await fetch('/api/v2/logout', {
             method: 'POST',
             headers: {
-                [CsrfHeaderName]: this._getCsrfToken()
+                [CsrfHeaderName]: getCsrfToken()
             }
         });
         localStorage.removeItem('plex_token');

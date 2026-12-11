@@ -40,7 +40,21 @@ public class AccessTierRevalidator(
             return;
         }
 
-        var currentTier = await GetCurrentAccessTier(identity);
+        // Sessions are only valid for the server PlexSSO is currently configured for. Without this, changing the
+        // server identifier would leave the previous server's users (and its owner) signed in indefinitely.
+        var configuredServer = GetConfiguredServerIdentifier();
+        if (configuredServer != null && identity.ServerIdentifier != configuredServer)
+        {
+            logger.LogWarning("Session for {user} was issued for a different Plex server, signing out", identity.Username);
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return;
+        }
+
+        var currentTier = configuredServer == null
+            // The identifier can't be read right now (e.g. Preferences.xml unavailable): treat like plex.tv being down
+            ? AccessTier.Failure
+            : await GetCurrentAccessTier(identity, configuredServer);
         if (currentTier == AccessTier.Failure)
         {
             // plex.tv is unavailable, keep the existing tier rather than locking everyone out
@@ -66,9 +80,21 @@ public class AccessTierRevalidator(
         }
     }
 
-    private async Task<AccessTier> GetCurrentAccessTier(Identity identity)
+    private ServerIdentifier GetConfiguredServerIdentifier()
     {
-        var serverIdentifier = identity.ServerIdentifier ?? plexClient.GetPlexServerIdentifier();
+        try
+        {
+            return plexClient.GetPlexServerIdentifier();
+        }
+        catch (Exception e)
+        {
+            logger.LogError(e, "Could not read the configured Plex server identifier");
+            return null;
+        }
+    }
+
+    private async Task<AccessTier> GetCurrentAccessTier(Identity identity, ServerIdentifier serverIdentifier)
+    {
         var cacheKey = GetCacheKey(identity.AccessToken, serverIdentifier);
 
         return await cache.GetOrCreateAsync(cacheKey, async entry =>

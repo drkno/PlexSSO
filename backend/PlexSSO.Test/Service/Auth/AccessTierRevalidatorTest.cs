@@ -26,6 +26,7 @@ public class AccessTierRevalidatorTest
     {
         _plexClient = Substitute.For<IPlexClient>();
         _cache = new MemoryCache(new MemoryCacheOptions());
+        _plexClient.GetPlexServerIdentifier().Returns(new ServerIdentifier("server"));
         _revalidator = CreateRevalidator(requireTwoFactor: false);
     }
 
@@ -170,5 +171,41 @@ public class AccessTierRevalidatorTest
         await CreateRevalidator(requireTwoFactor: true).ValidatePrincipal(context);
 
         Assert.That(context.Principal, Is.SameAs(original));
+    }
+
+    [Test]
+    public async Task ValidatePrincipal_WhenSessionIsForAnotherServer_RejectsPrincipal()
+    {
+        _plexClient.GetPlexServerIdentifier().Returns(new ServerIdentifier("new-server"));
+        _plexClient.GetAccessTier(Arg.Any<ServerIdentifier>(), Arg.Any<AccessToken>()).Returns(AccessTier.Owner);
+        var context = CreateContext(AccessTier.Owner);
+
+        await _revalidator.ValidatePrincipal(context);
+
+        Assert.That(context.Principal, Is.Null);
+        await _plexClient.DidNotReceive().GetAccessTier(Arg.Any<ServerIdentifier>(), Arg.Any<AccessToken>());
+    }
+
+    [Test]
+    public async Task ValidatePrincipal_ChecksAccessAgainstTheConfiguredServer()
+    {
+        _plexClient.GetAccessTier(Arg.Any<ServerIdentifier>(), Arg.Any<AccessToken>()).Returns(AccessTier.NormalUser);
+        var context = CreateContext(AccessTier.NormalUser);
+
+        await _revalidator.ValidatePrincipal(context);
+
+        await _plexClient.Received().GetAccessTier(new ServerIdentifier("server"), Arg.Any<AccessToken>());
+        Assert.That(context.Principal, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task ValidatePrincipal_WhenConfiguredServerUnreadable_KeepsExistingSession()
+    {
+        _plexClient.GetPlexServerIdentifier().Returns(_ => throw new System.IO.FileNotFoundException());
+        var context = CreateContext(AccessTier.NormalUser);
+
+        await _revalidator.ValidatePrincipal(context);
+
+        Assert.That(context.Principal, Is.Not.Null);
     }
 }

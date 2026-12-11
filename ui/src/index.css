@@ -1,16 +1,74 @@
-body {
-    margin: 0 !important;
-    padding: 0 !important;
-    font-family: sans-serif;
-    width: 100% !important;
-    height: 100% !important;
-    position: absolute;
-    top: 0;
-    left: 0;
-    background-color: black;
+:root {
+    --ink: #1E1B14;
+    --paper: #FBF7EC;
+    --paper-2: #F1EAD6;
+    --paper-line: #E5DCC2;
+    --paper-muted: #6E6551;
+    --amber: #E5A00D;
+    --amber-ink: #1A1404;
+    --green: #5C7A1E;
+    --green-dark: #3F5612;
+    --red: #B42318;
+
+    --navy: #10162B;
+    --admin-bg: #F4F5F9;
+    --admin-line: #E1E4EC;
+    --admin-text: #12151F;
+    --admin-muted: #5A6178;
+
+    --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --font-display: 'Bricolage Grotesque', 'Inter', system-ui, sans-serif;
+    --font-admin-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
 }
 
-#root {
-    width: inherit;
-    height: inherit;
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html, body, #root {
+    margin: 0;
+    min-height: 100%;
+}
+
+body {
+    background: #0B0C0F;
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea {
+    font: inherit;
+}
+
+:focus-visible {
+    outline: 3px solid var(--amber);
+    outline-offset: 2px;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+.spinner {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 3px solid rgba(0, 0, 0, 0.15);
+    border-top-color: var(--amber);
+    animation: spin 0.8s linear infinite;
+    flex-shrink: 0;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spinner { animation-duration: 2.4s; }
 }

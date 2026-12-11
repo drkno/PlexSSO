@@ -5,6 +5,34 @@ __metadata:
   version: 10
   cacheKey: 10c0
 
+"@fontsource/bricolage-grotesque@npm:^5.3.1":
+  version: 5.3.1
+  resolution: "@fontsource/bricolage-grotesque@npm:5.3.1"
+  checksum: 10c0/083221871c53210b6c020ec107e1fe30ac529bb5a872e158348aa13f5f83ce7f8ca9072144654d021c385041a4dda0f1fed10086af943d4f4ede381d9a26aea7
+  languageName: node
+  linkType: hard
+
+"@fontsource/inter@npm:^5.3.1":
+  version: 5.3.1
+  resolution: "@fontsource/inter@npm:5.3.1"
+  checksum: 10c0/7ee0550ce6c3447ef33d2ba077660175a03cda0db5580f85be454eb727b71a29f9ca4eb5025cdf91d44de052fde22a6064cb86d862d51410a5a17e023396fb32
+  languageName: node
+  linkType: hard
+
+"@fontsource/jetbrains-mono@npm:^5.3.1":
+  version: 5.3.1
+  resolution: "@fontsource/jetbrains-mono@npm:5.3.1"
+  checksum: 10c0/ba9178e35ab37bcae19d3b1ca97a062dadb5799ff249d6f3021eaa98c9b0bb35ca3f8733218cfca5902ca2f506a566c93f0f3fa9e2ee440319d465bc29626e21
+  languageName: node
+  linkType: hard
+
+"@fontsource/space-grotesk@npm:^5.3.1":
+  version: 5.3.1
+  resolution: "@fontsource/space-grotesk@npm:5.3.1"
+  checksum: 10c0/515599d7f730e1a0360041b9e843867ad0f6976aaa6de4477019398d152bf5bd26d3ea894dfea28f7d96e83365b860f24fbe696ce295ae537964052dfb3f31cd
+  languageName: node
+  linkType: hard
+
 "@oxc-project/types@npm:0.161.0, @oxc-project/types@npm:=0.161.0":
   version: 0.161.0
   resolution: "@oxc-project/types@npm:0.161.0"
@@ -16,8 +44,12 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@plexauth/sso@workspace:."
   dependencies:
+    "@fontsource/bricolage-grotesque": "npm:^5.3.1"
+    "@fontsource/inter": "npm:^5.3.1"
+    "@fontsource/jetbrains-mono": "npm:^5.3.1"
+    "@fontsource/space-grotesk": "npm:^5.3.1"
     "@vitejs/plugin-react": "npm:^6.3.1"
-    bootstrap: "npm:^5.3.9"
+    dompurify: "npm:^3.5.1"
     react: "npm:^19.3.1"
     react-dom: "npm:^19.3.1"
     vite: "npm:^8.4.2"
@@ -152,6 +184,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/trusted-types@npm:^2.0.7":
+  version: 2.0.7
+  resolution: "@types/trusted-types@npm:2.0.7"
+  checksum: 10c0/4c4855f10de7c6c135e0d32ce462419d8abbbc33713b31d294596c0cc34ae1fa6112a2f9da729c8f7a20707782b0d69da3b1f8df6645b0366d08825ca1522e0c
+  languageName: node
+  linkType: hard
+
 "@vitejs/plugin-react@npm:^6.3.1":
   version: 6.3.1
   resolution: "@vitejs/plugin-react@npm:6.3.1"
@@ -180,19 +219,22 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bootstrap@npm:^5.3.9":
-  version: 5.3.9
-  resolution: "bootstrap@npm:5.3.9"
-  peerDependencies:
-    "@popperjs/core": ^2.11.8
-  checksum: 10c0/6c707349e7db52b44f72c7b5e1e7973c9518adf3843748186d79fc6c38dd956cf0164be15192e3a1dfa8b2151cc6cb5dc13e74d1241e5666009bf651a631c0be
-  languageName: node
-  linkType: hard
-
 "detect-libc@npm:^2.0.3":
   version: 2.1.2
   resolution: "detect-libc@npm:2.1.2"
   checksum: 10c0/acc675c29a5649fa1fb6e255f993b8ee829e510b6b56b0910666949c80c364738833417d0edb5f90e4e46be17228b0f2b66a010513984e18b15deeeac49369c4
+  languageName: node
+  linkType: hard
+
+"dompurify@npm:^3.5.1":
+  version: 3.5.1
+  resolution: "dompurify@npm:3.5.1"
+  dependencies:
+    "@types/trusted-types": "npm:^2.0.7"
+  dependenciesMeta:
+    "@types/trusted-types":
+      optional: true
+  checksum: 10c0/5c61504ed2f7ecb45b5f095926dcc0df1fd1115874269707b7c1adf72a12d30a94b6a8a3d5696822b7e0aa8e85e1da1322b0d86d1f7f7050ad486403cd5a1d81
   languageName: node
   linkType: hard
 

@@ -47,7 +47,7 @@ namespace PlexSSO
             var controllersWithViews = services.AddControllersWithViews()
                 .AddJsonOptions(opt => { opt.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()); })
                 .AddApplicationPart(typeof(Startup).Assembly);
-            PluginLoader.LoadPlugins(ConfigurationService, services, controllersWithViews);
+            services.AddSingleton(PluginLoader.LoadPlugins(ConfigurationService, services, controllersWithViews));
 
             services.AddSpaStaticFiles(configuration => { configuration.RootPath = "ui"; });
 

@@ -11,10 +11,11 @@ namespace PlexSSO.Service.Plugin
 {
     public static class PluginLoader
     {
-        public static void LoadPlugins(IConfigurationService configurationService,
+        public static PluginInventory LoadPlugins(IConfigurationService configurationService,
                                        IServiceCollection serviceCollection,
                                        IMvcBuilder controllersWithViews)
         {
+            var inventory = new PluginInventory();
             var pluginDirectory = configurationService.Config.PluginDirectory;
             var disabledPlugins = new HashSet<string>(
                 configurationService.Config.DisabledPlugins ?? [],
@@ -24,15 +25,17 @@ namespace PlexSSO.Service.Plugin
             {
                 var pluginPath = Path.Combine(pluginDirectory, plugin);
                 Console.WriteLine($"Loading {pluginPath}");
-                LoadPlugins(pluginPath, serviceCollection, configurationService, controllersWithViews, disabledPlugins);
+                LoadPlugins(pluginPath, serviceCollection, configurationService, controllersWithViews, disabledPlugins, inventory);
             }
+            return inventory;
         }
 
         private static void LoadPlugins(string plugin,
                                         IServiceCollection serviceCollection,
                                         IConfigurationService configurationService,
                                         IMvcBuilder controllersWithViews,
-                                        ISet<string> disabledPlugins)
+                                        ISet<string> disabledPlugins,
+                                        PluginInventory inventory)
         {
             var assembly = Assembly.LoadFile(plugin);
             var types = assembly.GetTypes()
@@ -46,7 +49,9 @@ namespace PlexSSO.Service.Plugin
             var enabledInstances = new List<IPlugin>();
             foreach (var instance in instances)
             {
-                if (disabledPlugins.Contains(instance.Name))
+                var disabled = disabledPlugins.Contains(instance.Name);
+                inventory.Add(instance.Name, !disabled);
+                if (disabled)
                 {
                     Console.WriteLine($"Skipping disabled plugin {instance.Name} ({plugin})");
                     continue;

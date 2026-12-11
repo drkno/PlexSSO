@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Configuration;
 using PlexSSO.Extensions;
@@ -28,6 +31,7 @@ public class ConfigurationService : IConfigurationService
     private readonly IConfiguration _configuration;
     private readonly string _configDirectory;
     private readonly Dictionary<string, object> _pluginConfigs;
+    private readonly object _saveLock = new();
 
     public ConfigurationService(IConfiguration configuration)
     {
@@ -59,9 +63,76 @@ public class ConfigurationService : IConfigurationService
 
     public void SavePluginConfig<T>(string key, T value)
     {
-        _pluginConfigs[key] = value;
-        var configFile = Path.Join(_configDirectory, key + "." + Constants.ConfigurationFileName);
-        SaveConfig(configFile, value);
+        lock (_saveLock)
+        {
+            _pluginConfigs[key] = value;
+            SaveConfig(GetPluginConfigFile(key), value);
+        }
+    }
+
+    public void SaveConfig()
+    {
+        lock (_saveLock)
+        {
+            SaveConfig(Path.Join(_configDirectory, Constants.ConfigurationFileName), Config);
+        }
+    }
+
+    public bool IsSetOnCommandLine(string propertyName)
+    {
+        return typeof(PlexSsoConfig).GetAnnotatedCliArgumentsAsEnumerable()
+            .Any(pair => pair.Item1.Name == propertyName && _configuration[pair.Item2.Identifier] != null);
+    }
+
+    public JsonObject GetPluginConfigJson(string key)
+    {
+        lock (_saveLock)
+        {
+            if (_pluginConfigs.TryGetValue(key, out var cached))
+            {
+                return JsonSerializer.SerializeToNode(cached, cached.GetType(), SerializerConfig) as JsonObject;
+            }
+            var configFile = GetPluginConfigFile(key);
+            return File.Exists(configFile)
+                ? JsonNode.Parse(File.ReadAllText(configFile), documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true }) as JsonObject
+                : null;
+        }
+    }
+
+    public void ReplacePluginConfigJson(string key, JsonObject value)
+    {
+        lock (_saveLock)
+        {
+            if (_pluginConfigs.TryGetValue(key, out var cached))
+            {
+                var type = cached.GetType();
+                var updated = value.Deserialize(type, SerializerConfig)
+                              ?? throw new JsonException("Config cannot be null");
+                foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                             .Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0))
+                {
+                    property.SetValue(cached, property.GetValue(updated));
+                }
+                SaveConfig(GetPluginConfigFile(key), cached);
+            }
+            else
+            {
+                SaveConfig(GetPluginConfigFile(key), value);
+            }
+        }
+    }
+
+    public Type GetPluginConfigType(string key)
+    {
+        lock (_saveLock)
+        {
+            return _pluginConfigs.TryGetValue(key, out var cached) ? cached?.GetType() : null;
+        }
+    }
+
+    private string GetPluginConfigFile(string key)
+    {
+        return Path.Join(_configDirectory, key + "." + Constants.ConfigurationFileName);
     }
 
     private static T LoadConfig<T>(string configFile, IConfiguration configuration)
