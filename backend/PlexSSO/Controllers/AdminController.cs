@@ -82,7 +82,7 @@ namespace PlexSSO.Controllers
                     .Select(name => JsonNamingPolicy.CamelCase.ConvertName(name))
                     .ToArray(),
                 EditableOnlyInConfigFile = EditableOnlyInConfigFile,
-                ConfigDirectory = _configurationService.GetConfigurationDirectory()
+                ConfigFile = System.IO.Path.Join(_configurationService.GetConfigurationDirectory(), Constants.ConfigurationFileName)
             };
         }
 

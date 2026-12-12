@@ -95,6 +95,23 @@ public class AdminControllerTest
     };
 
     [Test]
+    public async Task GetConfig_WhenConfigDirectoryEndsInSlash_ReportsConfigFileWithoutDoubleSlash()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string>
+            {
+                { Constants.ConfigurationDirectoryKey, _configDirectory + Path.DirectorySeparatorChar }
+            })
+            .Build();
+        _configurationService = new ConfigurationService(configuration);
+        _configurationService.Config.AdminPanelEnabled = true;
+
+        var result = await CreateController(AccessTier.Owner).GetConfig();
+
+        Assert.That(result.Value.ConfigFile, Is.EqualTo(Path.Join(_configDirectory, Constants.ConfigurationFileName)));
+    }
+
+    [Test]
     public async Task GetConfig_WhenSignedOut_Returns401()
     {
         var result = await CreateController(null).GetConfig();

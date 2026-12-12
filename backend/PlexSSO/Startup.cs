@@ -81,6 +81,9 @@ namespace PlexSSO
             {
                 app.UseExceptionHandler(Constants.FourOhThreePath);
             }
+            // Authenticate before issuing the CSRF token: the token is tied to the signed-in user, so one minted for an
+            // anonymous request is rejected when that user later saves (e.g. in the admin panel).
+            app.UseAuthentication();
             app.Use((context, next) =>
             {
                 var tokens = antiForgery.GetAndStoreTokens(context);
@@ -93,7 +96,6 @@ namespace PlexSSO
             app.UseRouting();
             app.UseSpa(spa => { spa.Options.SourcePath = "ui"; });
 
-            app.UseAuthentication();
             app.UseAuthorization();
             app.UseEndpoints(endpoints =>
             {

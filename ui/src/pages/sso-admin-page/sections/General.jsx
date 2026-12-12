@@ -36,7 +36,7 @@ const General = ({ draft, update }) => {
                 </Card>
                 <Card title="Storage">
                     <p className="admin-text">
-                        Settings save to <code className="admin-code">{draft.configDirectory}/config.json</code>.
+                        Settings save to <code className="admin-code">{draft.configFile}</code>.
                         Plugin settings live next to it, one file per plugin.
                     </p>
                 </Card>

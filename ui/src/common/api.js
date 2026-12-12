@@ -6,13 +6,26 @@ export const getCsrfToken = () => Cookie.getCookiesForString(document.cookie)
     .filter(cookie => cookie.getName() === CsrfHeaderName)
     .map(cookie => cookie.getValue())[0] || '';
 
+/**
+ * The CSRF token is tied to whoever is signed in, so one from before signing in or out is rejected. Any response
+ * sets a fresh one, so fetch a cheap endpoint first and use the token it hands back.
+ */
+export const getFreshCsrfToken = async () => {
+    try {
+        await fetch('/api/v2/healthcheck', { cache: 'no-store' });
+    } catch {
+        // fall back to the token we already have
+    }
+    return getCsrfToken();
+};
+
 const request = async (method, url, body) => {
     const headers = { 'Accept': 'application/json' };
     if (body !== undefined) {
         headers['Content-Type'] = 'application/json';
     }
     if (method !== 'GET') {
-        headers[CsrfHeaderName] = getCsrfToken();
+        headers[CsrfHeaderName] = await getFreshCsrfToken();
     }
     const response = await fetch(url, {
         method,

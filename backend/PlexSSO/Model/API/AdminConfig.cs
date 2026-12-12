@@ -22,7 +22,8 @@ namespace PlexSSO.Model.API
         /// <summary>Settings the panel shows but that can only be changed in config.json.</summary>
         public string[] EditableOnlyInConfigFile { get; set; } = [];
 
-        public string ConfigDirectory { get; set; }
+        /// <summary>Where config.json is saved; plugin config files sit beside it.</summary>
+        public string ConfigFile { get; set; }
     }
 
     public class AdminSaveResponse : BasicResponse

@@ -1,4 +1,4 @@
-import { getCsrfToken } from './api';
+import { getFreshCsrfToken } from './api';
 import { sleep } from './utils';
 
 const PlexHeaders = {
@@ -137,7 +137,7 @@ class PlexOAuth extends EventEmitter {
             // The pop-up was closed or the wait was cancelled before Plex returned a token
             return { success: false, loggedIn: false, accessBlocked: false, cancelled: true };
         }
-        const csrfCookie = getCsrfToken();
+        const csrfCookie = await getFreshCsrfToken();
         const response = await fetch('/api/v2/login', {
             method: 'POST',
             headers: {
@@ -160,10 +160,11 @@ class PlexOAuth extends EventEmitter {
     }
 
     async logout() {
+        const csrfToken = await getFreshCsrfToken();
         await fetch('/api/v2/logout', {
             method: 'POST',
             headers: {
-                [CsrfHeaderName]: getCsrfToken()
+                [CsrfHeaderName]: csrfToken
             }
         });
         localStorage.removeItem('plex_token');

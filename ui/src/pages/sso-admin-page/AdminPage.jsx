@@ -40,7 +40,7 @@ const toDraft = config => ({
 });
 
 const fromDraft = draft => {
-    const { services, setOnCommandLine, editableOnlyInConfigFile, configDirectory, ...rest } = draft;
+    const { services, setOnCommandLine, editableOnlyInConfigFile, configFile, ...rest } = draft;
     return {
         ...rest,
         accessControls: Object.fromEntries(services.map(service => [
