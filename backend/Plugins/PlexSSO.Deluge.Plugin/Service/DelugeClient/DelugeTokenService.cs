@@ -27,10 +27,12 @@ namespace PlexSSO.Deluge.Plugin.Service.DelugeClient
             _configurationService = configurationService;
         }
 
+        public ServiceName ServiceName { get; } = new(DelugeConstants.PluginName);
+
         public bool Matches((Protocol, string, string) redirectComponents)
         {
             var (_, hostname, _) = redirectComponents;
-            return GetHostname().Contains(hostname);
+            return HostnameMatcher.Matches(GetHostname(), hostname);
         }
 
         public async Task<AuthenticationToken> GetServiceToken(Identity identity)

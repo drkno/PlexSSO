@@ -29,10 +29,16 @@ namespace PlexSSO.Tautulli.Plugin.TautulliClient
             _configurationService = configurationService;
         }
 
+        public ServiceName ServiceName { get; } = new(TautulliConstants.PluginName);
+
         public bool Matches((Protocol, string, string) redirectComponents)
         {
             var (_, hostname, _) = redirectComponents;
-            return GetHostname().Contains(hostname);
+            // Not GetHostname(), which throws when Tautulli isn't configured: every redirect is offered to every plugin
+            var publicHostname = _configurationService
+                .GetPluginConfig<TautulliConfig>(TautulliConstants.PluginName)
+                .PublicHostname;
+            return HostnameMatcher.Matches(publicHostname, hostname);
         }
 
         public async Task<AuthenticationToken> GetServiceToken(Identity identity)

@@ -25,10 +25,12 @@ namespace PlexSSO.Ombi.Plugin.Service.OmbiClient
             _configurationService = configurationService;
         }
 
+        public ServiceName ServiceName { get; } = new(OmbiConstants.PluginName);
+
         public bool Matches((Protocol, string, string) redirectComponents)
         {
             var (_, hostname, _) = redirectComponents;
-            return GetHostname().Contains(hostname);
+            return HostnameMatcher.Matches(GetHostname(), hostname);
         }
 
         public async Task<AuthenticationToken> GetServiceToken(Identity identity)
