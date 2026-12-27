@@ -137,7 +137,9 @@ public class RedirectControllerTest
     public async Task Get_Allowed_MintsSecureHttpOnlyServiceCookieOverHttps()
     {
         var tokenService = MatchingTokenService();
-        var controller = CreateController(tokenService, ValidatorReturning(false), authenticated: true);
+        tokenService.ServiceName.Returns(new ServiceName("tautulli"));
+        var validator = ValidatorReturning(false);
+        var controller = CreateController(tokenService, validator, authenticated: true);
 
         await controller.Get("tautulli/home");
 
@@ -145,5 +147,9 @@ public class RedirectControllerTest
         Assert.That(cookie, Does.StartWith("svc=secret"));
         Assert.That(cookie, Does.Contain("secure"));
         Assert.That(cookie, Does.Contain("httponly"));
+        validator.Received(1).ValidateAuthenticationStatus(
+            Arg.Any<Identity>(),
+            Arg.Is<ServiceName>(s => s.Value == "tautulli"),
+            Arg.Any<ServiceUri>());
     }
 }

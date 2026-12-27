@@ -55,7 +55,8 @@ const validate = draft => {
     if (names.some(name => !name)) {
         return 'Every service in Access rules needs a name.';
     }
-    if (new Set(names).size !== names.length) {
+    // The server ignores case when matching service names
+    if (new Set(names.map(name => name.toLowerCase())).size !== names.length) {
         return 'Each service in Access rules can only be listed once.';
     }
     if (draft.services.some(service => service.rules.some(rule => !rule.path.trim().startsWith('/')))) {

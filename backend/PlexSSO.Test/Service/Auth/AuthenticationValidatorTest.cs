@@ -122,6 +122,41 @@ public class AuthenticationValidatorTest
     }
 
     [Test]
+    [TestCase("status", "STATUS")]
+    [TestCase("Status", "status")]
+    [TestCase("Status", "STATUS")]
+    public void Validate_ServiceNameMatching_IsCaseInsensitive(string ruleService, string requestService)
+    {
+        var validator = CreateValidator();
+        var identity = new Identity(new List<Claim>()) { IsAuthenticated = true, AccessTier = AccessTier.NormalUser };
+
+        _config!.AccessControls = new Dictionary<string, PlexSsoConfig.AccessControl[]>
+        {
+            [ruleService] =
+            [
+                new PlexSsoConfig.AccessControl
+                {
+                    Path = "/",
+                    MinimumAccessTier = AccessTier.Owner,
+                    ControlType = PlexSsoConfig.ControlType.Block,
+                    BlockMessage = "Blocked"
+                }
+            ]
+        };
+
+        var result = validator.ValidateAuthenticationStatus(identity, new ServiceName(requestService), new ServiceUri("/"));
+
+        AssertSsoResponse(result, new SsoResponse(
+            success: true,
+            loggedIn: true,
+            blocked: true,
+            accessTier: AccessTier.NoAccess,
+            status: 403,
+            message: "Blocked"
+        ));
+    }
+
+    [Test]
     public void Validate_NotAuthenticated_ReturnsDefaultAccessDeniedMessage()
     {
         var validator = CreateValidator();

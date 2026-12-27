@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Extensions.Logging;
 using PlexSSO.Extensions;
@@ -126,12 +128,23 @@ public class AuthenticationValidator(
     private AccessControl[] GetAccessControls(ServiceName serviceName)
     {
         var allAccessControls = configurationService.Config.AccessControls;
-        if (serviceName == null || !allAccessControls.TryGetValue(serviceName.Value, out var accessControls))
+        if (serviceName == null || allAccessControls == null)
         {
-            accessControls = [];
+            return [];
         }
 
-        return accessControls;
+        if (allAccessControls is Dictionary<string, AccessControl[]> dict
+            && Equals(dict.Comparer, StringComparer.OrdinalIgnoreCase))
+        {
+            return dict.TryGetValue(serviceName.Value, out var accessControls)
+                ? accessControls ?? []
+                : [];
+        }
+
+        return allAccessControls
+            .Where(pair => string.Equals(pair.Key, serviceName.Value, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(pair => pair.Value ?? [])
+            .ToArray();
     }
 
     private string GetAccessBlockedMessage(AccessControl accessControl = null)

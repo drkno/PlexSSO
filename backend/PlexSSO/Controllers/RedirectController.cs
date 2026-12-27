@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -43,7 +44,8 @@ namespace PlexSSO.Controllers
         {
             // The first path segment becomes the subdomain of the redirect target. Anything other than a
             // plain DNS label (e.g. "evil.com#" or "evil.com?") would let the host portion escape our domain.
-            if (!IsValidSubdomain(location?.Split('/')[0]))
+            var subdomain = location?.Split('/')[0];
+            if (!IsValidSubdomain(subdomain))
             {
                 // Deliberately not logging the value: it is attacker controlled
                 _logger.LogWarning("Rejected redirect with an invalid subdomain");
@@ -60,6 +62,14 @@ namespace PlexSSO.Controllers
                 ? _tokenServices.FirstOrDefault(tokenService => tokenService.Matches(redirectComponents))
                 : null;
 
+            // The subdomain isn't necessarily the name the service's access rules use, so check that name as well
+            if (service?.ServiceName != null
+                && !string.Equals(service.ServiceName.Value, subdomain, StringComparison.Ordinal)
+                && !IsAllowedToAccess(location, service.ServiceName))
+            {
+                service = null;
+            }
+
             AuthenticationToken authToken;
             if (service != null && (authToken = await service.GetServiceToken(Identity)) != null)
             {
@@ -74,7 +84,7 @@ namespace PlexSSO.Controllers
             return new BasicResponse(true);
         }
 
-        private bool IsAllowedToAccess(string location)
+        private bool IsAllowedToAccess(string location, ServiceName serviceName = null)
         {
             if (!Identity.IsAuthenticated)
             {
@@ -83,7 +93,7 @@ namespace PlexSSO.Controllers
             var spl = location.Split('/');
             var response = _authValidator.ValidateAuthenticationStatus(
                 Identity,
-                new ServiceName(spl[0]),
+                serviceName ?? new ServiceName(spl[0]),
                 new ServiceUri("/" + string.Join('/', spl[1..])));
             return response.LoggedIn && !response.AccessBlocked;
         }

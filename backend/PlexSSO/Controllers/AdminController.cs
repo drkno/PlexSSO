@@ -147,7 +147,8 @@ namespace PlexSSO.Controllers
                     ControlType = rule.ControlType,
                     Exempt = (rule.Exempt ?? []).Where(user => user != null).ToArray(),
                     BlockMessage = string.IsNullOrWhiteSpace(rule.BlockMessage) ? null : rule.BlockMessage
-                }).ToArray());
+                }).ToArray(),
+                StringComparer.OrdinalIgnoreCase);
 
             _configurationService.SaveConfig();
             _logger.LogInformation("Configuration updated by {user} from the admin panel", Identity.Username);
@@ -274,11 +275,16 @@ namespace PlexSSO.Controllers
             update.AccessControls ??= new Dictionary<string, PlexSsoConfig.AccessControl[]>();
             update.DisabledPlugins ??= [];
             update.TwoFactorExempt ??= [];
+            var seenServices = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (service, rules) in update.AccessControls)
             {
                 if (string.IsNullOrWhiteSpace(service))
                 {
                     return "Every service needs a name.";
+                }
+                if (!seenServices.Add(service.Trim()))
+                {
+                    return $"Duplicate service name: {service.Trim()}.";
                 }
                 foreach (var rule in rules ?? [])
                 {

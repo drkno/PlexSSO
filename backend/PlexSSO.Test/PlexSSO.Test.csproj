@@ -21,7 +21,11 @@
     </ItemGroup>
 
     <ItemGroup>
+      <ProjectReference Include="..\Plugins\PlexSSO.Deluge.Plugin\PlexSSO.Deluge.Plugin.csproj" />
       <ProjectReference Include="..\Plugins\PlexSSO.Oidc.Plugin\PlexSSO.Oidc.Plugin.csproj" />
+      <ProjectReference Include="..\Plugins\PlexSSO.Ombi.Plugin\PlexSSO.Ombi.Plugin.csproj" />
+      <ProjectReference Include="..\Plugins\PlexSSO.Overseerr.Plugin\PlexSSO.Overseerr.Plugin.csproj" />
+      <ProjectReference Include="..\Plugins\PlexSSO.Tautulli.Plugin\PlexSSO.Tautulli.Plugin.csproj" />
       <ProjectReference Include="..\PlexSSO\PlexSSO.csproj" />
     </ItemGroup>
 

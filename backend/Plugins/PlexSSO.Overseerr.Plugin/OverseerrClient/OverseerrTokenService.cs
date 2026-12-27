@@ -31,10 +31,12 @@ namespace PlexSSO.Overseerr.Plugin.OverseerrClient
             _logger = logger;
         }
 
+        public ServiceName ServiceName { get; } = new(OverseerrConstants.PluginName);
+
         public bool Matches((Protocol, string, string) redirectComponents)
         {
             var (_, hostname, _) = redirectComponents;
-            return GetHostname().Contains(hostname);
+            return HostnameMatcher.Matches(GetHostname(), hostname);
         }
 
         public async Task<AuthenticationToken> GetServiceToken(Identity identity)

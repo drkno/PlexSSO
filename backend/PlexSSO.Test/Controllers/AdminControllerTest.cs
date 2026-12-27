@@ -170,6 +170,18 @@ public class AdminControllerTest
     }
 
     [Test]
+    public async Task SaveConfig_RejectsDuplicateServiceNamesDifferingOnlyInCase()
+    {
+        var update = ValidUpdate();
+        update.AccessControls["SONARR"] = [new PlexSsoConfig.AccessControl { Path = "/" }];
+
+        var result = await CreateController(AccessTier.Owner).SaveConfig(update);
+
+        Assert.That(result.Result, Is.InstanceOf<BadRequestObjectResult>());
+        Assert.That(_configurationService.Config.AccessControls.ContainsKey("sonarr"), Is.False);
+    }
+
+    [Test]
     public async Task PluginConfig_MasksSecretsAndKeepsThemWhenPlaceholderReturned()
     {
         _configurationService.ReplacePluginConfigJson("sample", new JsonObject
