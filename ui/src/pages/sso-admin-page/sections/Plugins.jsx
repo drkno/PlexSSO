@@ -1,15 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { hasCustomAdminSection } from '../../../common/pluginUi';
 import { Card, Notice, Toggle } from '../components';
 import usePluginConfig from '../usePluginConfig';
-import { integrations } from './Integrations';
-
-const descriptions = {
-    oidc: 'Lets other apps use this site as their OpenID Connect login.',
-    ombi: 'Signs people into Ombi with their own account.',
-    overseerr: 'Signs people into Overseerr with their own account.',
-    tautulli: 'Signs people into Tautulli with their own account.',
-    deluge: 'Signs people into Deluge.'
-};
 
 /** Plugins with no form of their own get their config file edited as JSON. */
 const RawConfigEditor = ({ name }) => {
@@ -77,10 +69,10 @@ const Plugins = ({ draft, update, plugins }) => {
                                     {pending && <span className="admin-pill admin-pill--warn">{wantEnabled ? 'On after restart' : 'Off after restart'}</span>}
                                 </>
                             )}
-                            hint={descriptions[plugin.name] || 'A third-party plugin.'}
+                            hint={plugin.description || 'A third-party plugin.'}
                             checked={wantEnabled}
                             onChange={enabled => setEnabled(plugin.name, enabled)} />
-                        {plugin.enabled && plugin.hasConfig && !integrations[plugin.name] && plugin.name !== 'oidc' && (
+                        {plugin.enabled && plugin.hasConfig && !(plugin.configFields?.length > 0) && !hasCustomAdminSection(plugin.name) && (
                             <RawConfigEditor name={plugin.name} />
                         )}
                     </Card>

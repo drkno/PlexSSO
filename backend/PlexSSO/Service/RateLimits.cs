@@ -15,7 +15,6 @@ public static class RateLimits
 {
     public const string LoginStart = "login-start";
     public const string LoginComplete = "login-complete";
-    public const string Token = "token";
 
     public static void Register(IServiceCollection services)
     {
@@ -25,8 +24,13 @@ public static class RateLimits
             Add(options, LoginStart, 30);
             // The login page asks about once a second while the user is at plex.tv
             Add(options, LoginComplete, 300);
-            Add(options, Token, 120);
         });
+    }
+
+    /// <summary>Lets plugins register their own per-client rate-limit policies without modifying core.</summary>
+    public static void AddPolicy(IServiceCollection services, string policy, int perMinute)
+    {
+        services.Configure<RateLimiterOptions>(options => Add(options, policy, perMinute));
     }
 
     private static void Add(RateLimiterOptions options, string policy, int perMinute)

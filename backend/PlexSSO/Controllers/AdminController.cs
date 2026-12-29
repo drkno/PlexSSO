@@ -169,8 +169,11 @@ namespace PlexSSO.Controllers
                 .Select(plugin => new
                 {
                     plugin.Name,
+                    plugin.DisplayName,
+                    plugin.Description,
                     plugin.Enabled,
-                    HasConfig = plugin.Enabled && _configurationService.GetPluginConfigJson(plugin.Name) != null
+                    HasConfig = plugin.Enabled && _configurationService.GetPluginConfigJson(plugin.Name) != null,
+                    ConfigFields = plugin.Enabled ? plugin.ConfigFields : []
                 })
                 .ToList();
         }
@@ -179,11 +182,16 @@ namespace PlexSSO.Controllers
         public async Task<ActionResult<JsonObject>> GetPluginConfig(string name)
         {
             if (await RejectNonAdmin() is { } rejection) return rejection;
-            if (!_pluginInventory.IsLoaded(name)) return NotFound();
+            var plugin = _pluginInventory.FindLoaded(name);
+            if (plugin == null) return NotFound();
 
             var config = _configurationService.GetPluginConfigJson(name);
             if (config == null) return NotFound();
-            MaskSecrets(config, _configurationService.GetPluginConfigType(name));
+            var secretFields = plugin.ConfigFields
+                .Where(field => field.Secret)
+                .Select(field => field.Name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            MaskSecrets(config, _configurationService.GetPluginConfigType(name), secretFields);
             return config;
         }
 
@@ -192,10 +200,14 @@ namespace PlexSSO.Controllers
         public async Task<ActionResult<AdminSaveResponse>> SavePluginConfig(string name, [FromBody] JsonObject update)
         {
             if (await RejectNonAdmin() is { } rejection) return rejection;
-            if (!_pluginInventory.IsLoaded(name) || update == null) return NotFound();
+            var plugin = _pluginInventory.FindLoaded(name);
+            if (plugin == null || update == null) return NotFound();
 
             var existing = _configurationService.GetPluginConfigJson(name) ?? new JsonObject();
-            if (WouldSendSecretElsewhere(update, existing))
+            var addressFields = plugin.ConfigFields
+                .Where(field => string.Equals(field.Type, "url", StringComparison.OrdinalIgnoreCase))
+                .Select(field => field.Name);
+            if (WouldSendSecretElsewhere(update, existing, addressFields))
             {
                 return BadRequest(new AdminSaveResponse(false, error:
                     "The address changed, so enter the API key again. This stops a saved key being sent to somewhere new."));
@@ -322,20 +334,28 @@ namespace PlexSSO.Controllers
             return null;
         }
 
-        /// <summary>Whether a plugin that calls publicHostname with a secret would send a saved one to a new address.</summary>
-        private static bool WouldSendSecretElsewhere(JsonObject update, JsonObject existing)
+        /// <summary>Whether a plugin that calls an address field with a secret would send a saved one to a new address.</summary>
+        private static bool WouldSendSecretElsewhere(JsonObject update, JsonObject existing,
+            IEnumerable<string> addressFields = null)
         {
-            var current = GetHostnames(existing).FirstOrDefault() ?? string.Empty;
-            return update.Any(property => property.Value is JsonValue value
-                                          && value.TryGetValue<string>(out var text) && text == SecretPlaceholder)
-                   && GetHostnames(update).Any(hostname => hostname.Length > 0 && hostname != current);
+            if (!update.Any(property => property.Value is JsonValue value
+                                        && value.TryGetValue<string>(out var text) && text == SecretPlaceholder))
+            {
+                return false;
+            }
+            var fields = new HashSet<string>(addressFields ?? [], StringComparer.OrdinalIgnoreCase) { "publicHostname" };
+            return fields.Any(field =>
+            {
+                var current = GetFieldValues(existing, field).FirstOrDefault() ?? string.Empty;
+                return GetFieldValues(update, field).Any(hostname => hostname.Length > 0 && hostname != current);
+            });
         }
 
         // Any of them could be the one used: property names are matched ignoring case when the config is read
-        private static IEnumerable<string> GetHostnames(JsonObject config)
+        private static IEnumerable<string> GetFieldValues(JsonObject config, string fieldName)
         {
             return config
-                .Where(property => property.Key.Equals("publicHostname", StringComparison.OrdinalIgnoreCase))
+                .Where(property => property.Key.Equals(fieldName, StringComparison.OrdinalIgnoreCase))
                 .Select(property => property.Value?.ToString() ?? string.Empty);
         }
 
@@ -346,10 +366,10 @@ namespace PlexSSO.Controllers
 
         /// <summary>
         /// Replaces secrets with <see cref="SecretPlaceholder"/>. A property is a secret if the plugin's config type
-        /// marks it <see cref="SecretAttribute"/> (whatever its name or value type), or, as a fallback for configs
-        /// without a known type, if it is a string whose name looks like a secret.
+        /// marks it <see cref="SecretAttribute"/>, if its <see cref="PluginConfigField"/> marks <c>Secret = true</c>,
+        /// or, as a fallback for configs without a known type, if it is a string whose name looks like a secret.
         /// </summary>
-        public static void MaskSecrets(JsonNode node, Type type = null)
+        public static void MaskSecrets(JsonNode node, Type type = null, ISet<string> secretFields = null)
         {
             switch (node)
             {
@@ -358,7 +378,8 @@ namespace PlexSSO.Controllers
                     foreach (var (key, value) in obj.ToList())
                     {
                         var property = dictionaryValueType == null ? FindProperty(type, key) : null;
-                        var markedSecret = property?.GetCustomAttribute<SecretAttribute>() != null;
+                        var markedSecret = property?.GetCustomAttribute<SecretAttribute>() != null
+                                           || secretFields?.Contains(key) == true;
                         var namedSecret = value is JsonValue jsonValue && jsonValue.TryGetValue<string>(out _) && IsSecretName(key);
                         if ((markedSecret || namedSecret) && value != null && value.ToString().Length > 0)
                         {

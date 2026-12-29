@@ -378,4 +378,28 @@ public class AdminControllerTest
 
         Assert.That(StatusOf(result.Result), Is.EqualTo(status));
     }
+
+    [Test]
+    public async Task PluginConfigField_SecretFlag_MasksFieldAndGuardsUrlChanges()
+    {
+        _inventory.Add("custom", true, configFields:
+        [
+            new PluginConfigField("endpoint", "Endpoint", Type: "url"),
+            new PluginConfigField("pin", "PIN", Type: "password", Secret: true)
+        ]);
+        File.WriteAllText(Path.Combine(_configDirectory, "custom.config.json"),
+            """{"endpoint":"https://app.example.com","pin":"1234"}""");
+
+        var controller = CreateController(AccessTier.Owner);
+        var shown = (await controller.GetPluginConfig("custom")).Value!;
+        Assert.That(shown["pin"]!.ToString(), Is.EqualTo(AdminController.SecretPlaceholder));
+
+        var moved = await controller.SavePluginConfig("custom",
+            JsonNode.Parse("""{"endpoint":"https://evil.example","pin":"********"}""")!.AsObject());
+        Assert.That(StatusOf(moved.Result), Is.EqualTo(400));
+
+        var updated = await controller.SavePluginConfig("custom",
+            JsonNode.Parse("""{"endpoint":"https://new.example.com","pin":"5678"}""")!.AsObject());
+        Assert.That(StatusOf(updated.Result), Is.Null);
+    }
 }

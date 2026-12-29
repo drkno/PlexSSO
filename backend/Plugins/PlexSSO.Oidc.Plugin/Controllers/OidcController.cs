@@ -143,7 +143,7 @@ public class OidcController(
     }
 
     [HttpPost("/oidc/token")]
-    [EnableRateLimiting(RateLimits.Token)]
+    [EnableRateLimiting(OidcConstants.TokenRateLimitPolicy)]
     public IActionResult Token(
         [FromForm(Name = "grant_type")] string grantType,
         [FromForm(Name = "code")] string code,

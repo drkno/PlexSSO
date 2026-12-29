@@ -108,6 +108,16 @@ export const SignOutFailedTicket = ({ onRetry }) => (
     </Ticket>
 );
 
+export const ConnectionFailedTicket = ({ onRetry }) => (
+    <Ticket voided stamp="MISPRINT" label="Connection error">
+        <h1>Couldn't reach the server</h1>
+        <p>We couldn't finish loading this sign-in link. Check your connection, then try again.</p>
+        <div className="ticket__actions">
+            <button type="button" className="ticket-button" onClick={onRetry}>Try again</button>
+        </div>
+    </Ticket>
+);
+
 export const SignedOutTicket = () => (
     <Ticket label="Signed out">
         <h1>You're signed out</h1>

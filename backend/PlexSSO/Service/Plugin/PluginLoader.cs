@@ -50,7 +50,14 @@ namespace PlexSSO.Service.Plugin
             foreach (var instance in instances)
             {
                 var disabled = disabledPlugins.Contains(instance.Name);
-                inventory.Add(instance.Name, !disabled);
+                inventory.Add(
+                    instance.Name,
+                    !disabled,
+                    instance.DisplayName,
+                    instance.Description,
+                    instance.ConfigFields,
+                    instance.AllowedLoginReturnPaths,
+                    instance.HasPublicUiRoutes);
                 if (disabled)
                 {
                     Console.WriteLine($"Skipping disabled plugin {instance.Name} ({plugin})");

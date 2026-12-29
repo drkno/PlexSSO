@@ -11,11 +11,13 @@ class EventEmitter {
         this._listeners = {};
     }
 
+    /** Returns a function that stops listening. */
     on(event, callback) {
         if (!this._listeners[event]) {
             this._listeners[event] = new Set();
         }
         this._listeners[event].add(callback);
+        return () => { this._listeners[event].delete(callback); };
     }
 
     emit(event, ...data) {

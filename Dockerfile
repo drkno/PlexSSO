@@ -3,8 +3,9 @@ COPY ./ui /ui
 WORKDIR /ui
 RUN rm -f /usr/local/bin/yarn* && \
     npm install -g corepack@latest && \
-    corepack yarn && \
-    corepack yarn build
+    corepack yarn
+COPY ./backend/Plugins /backend/Plugins
+RUN corepack yarn build
 
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS aspnet-builder
 COPY ./backend /backend

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { SecretPlaceholder } from '../../../common/api';
-import { Card, Field, newId, Notice, TagInput, Toggle } from '../components';
-import usePluginConfig from '../usePluginConfig';
-import { PluginSaveControls } from './Integrations';
+import { SecretPlaceholder } from '@plexsso/common/api';
+import { Card, Field, newId, Notice, TagInput, Toggle } from '@plexsso/pages/sso-admin-page/components';
+import usePluginConfig from '@plexsso/pages/sso-admin-page/usePluginConfig';
+import { PluginSaveControls } from '@plexsso/pages/sso-admin-page/sections/Integrations';
+import './OidcClients.css';
 
 const randomSecret = () => {
     const bytes = new Uint8Array(32);
@@ -184,7 +185,7 @@ const OidcClients = ({ plugins }) => {
 
             <section className="admin-card admin-card--danger">
                 <Toggle
-                    label={`Trust every app under your cookie domain`}
+                    label="Trust every app under your cookie domain"
                     hint="Skips the client list for any redirect on your cookie domain. Only turn this on if nobody else can host a page anywhere on that domain."
                     checked={config.trustCookieDomainClients}
                     onChange={trustCookieDomainClients => plugin.update({ trustCookieDomainClients })} />
