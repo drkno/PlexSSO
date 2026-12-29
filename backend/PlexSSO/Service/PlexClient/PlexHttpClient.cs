@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,8 @@ namespace PlexSSO.Service.PlexClient
 {
     public class PlexHttpClient : IPlexClient
     {
+        private static readonly TimeSpan EmailLookupTimeout = TimeSpan.FromSeconds(5);
+
         private readonly HttpClient _httpClient;
         private readonly ILogger<PlexHttpClient> _logger;
         private readonly Config.IConfigurationService _configurationService;
@@ -97,6 +100,31 @@ namespace PlexSSO.Service.PlexClient
             }
         }
 
+        public async Task<bool> IsEmailConfirmed(AccessToken token, Email email)
+        {
+            if (string.IsNullOrWhiteSpace(email?.Value))
+            {
+                return false;
+            }
+            try
+            {
+                using var timeout = new CancellationTokenSource(EmailLookupTimeout);
+                var json = await PerformGetRequest(token, "/api/v2/user", timeout.Token);
+                using var doc = JsonDocument.Parse(json);
+                // The address is compared too: ours came from sign-in, and "confirmed" is about the current one
+                return doc.RootElement.TryGetProperty("confirmed", out var confirmed)
+                       && confirmed.ValueKind == JsonValueKind.True
+                       && doc.RootElement.TryGetProperty("email", out var current)
+                       && current.ValueKind == JsonValueKind.String
+                       && string.Equals(current.GetString(), email.Value, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Retrieving email confirmation status failed");
+                return false;
+            }
+        }
+
         private async Task<IEnumerable<(string, string, string)>> GetServers(AccessToken token)
         {
             var xml = await PerformGetRequest(token, "/api/resources");
@@ -110,7 +138,8 @@ namespace PlexSSO.Service.PlexClient
                 ));
         }
 
-        private async Task<string> PerformGetRequest(AccessToken token, string path)
+        private async Task<string> PerformGetRequest(AccessToken token, string path,
+            CancellationToken cancellationToken = default)
         {
             var request = new HttpRequestMessage(HttpMethod.Get, "https://plex.tv" + path);
             request.Headers.Add("includeHttps", "1");
@@ -121,10 +150,10 @@ namespace PlexSSO.Service.PlexClient
             request.Headers.Add("X-Plex-Token", token.Value);
             request.Headers.Add("Accept", "application/json");
 
-            var response = await _httpClient.SendAsync(request);
+            var response = await _httpClient.SendAsync(request, cancellationToken);
             response.EnsureSuccessStatusCode();
 
-            var value = await response.Content.ReadAsStringAsync();
+            var value = await response.Content.ReadAsStringAsync(cancellationToken);
             // Never log the request itself: its headers contain the user's Plex token
             _logger.LogTrace("Request: {method} {uri}\n\nResponse: {value}", request.Method, request.RequestUri, value);
             return value;

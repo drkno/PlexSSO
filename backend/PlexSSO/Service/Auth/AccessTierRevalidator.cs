@@ -51,10 +51,7 @@ public class AccessTierRevalidator(
             return;
         }
 
-        var currentTier = configuredServer == null
-            // The identifier can't be read right now (e.g. Preferences.xml unavailable): treat like plex.tv being down
-            ? AccessTier.Failure
-            : await GetCurrentAccessTier(identity, configuredServer);
+        var currentTier = await GetCurrentAccessTier(identity);
         if (currentTier == AccessTier.Failure)
         {
             // plex.tv is unavailable, keep the existing tier rather than locking everyone out
@@ -78,6 +75,23 @@ public class AccessTierRevalidator(
                 new ClaimsIdentity(identity.AsClaims(), CookieAuthenticationDefaults.AuthenticationScheme)));
             context.ShouldRenew = true;
         }
+    }
+
+    /// <summary>
+    /// The access identity has right now, including the two-factor requirement. NoAccess if it was issued for a server
+    /// PlexSSO is no longer configured for; Failure if this can't be determined, in which case keep what they had.
+    /// </summary>
+    public async Task<AccessTier> GetCurrentAccessTier(Identity identity)
+    {
+        var configuredServer = GetConfiguredServerIdentifier();
+        if (configuredServer == null)
+        {
+            // The identifier can't be read right now (e.g. Preferences.xml unavailable): treat like plex.tv being down
+            return AccessTier.Failure;
+        }
+        return identity.ServerIdentifier == configuredServer
+            ? await GetCurrentAccessTier(identity, configuredServer)
+            : AccessTier.NoAccess;
     }
 
     private ServerIdentifier GetConfiguredServerIdentifier()

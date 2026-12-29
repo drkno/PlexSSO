@@ -29,8 +29,13 @@ const AdminGate = () => {
     }
     if (!user.isOwner) {
         const signOut = async () => {
-            await PlexOAuth.logout();
-            setUser(null);
+            try {
+                await PlexOAuth.logout();
+                setUser(null);
+            } catch {
+                // It can explain and retry
+                window.location = '/sso/logout';
+            }
         };
         return (
             <PosterBackdrop muted>

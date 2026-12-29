@@ -9,6 +9,7 @@ using System.Text;
 using Microsoft.IdentityModel.Tokens;
 using PlexSSO.Model;
 using PlexSSO.Model.Internal;
+using PlexSSO.Model.Types;
 using PlexSSO.Oidc.Plugin.Model;
 using PlexSSO.Oidc.Plugin.Service;
 using PlexSSO.Service.Config;
@@ -301,5 +302,246 @@ public class OidcServiceTest
         var service = CreateServiceWithClient();
         Assert.That(service.IsKnownAudience("jellyfin"), Is.True);
         Assert.That(service.IsKnownAudience("other"), Is.False);
+    }
+
+    // --- Shared identity --------------------------------------------------------------------
+
+    private const string RadarrCallback = "https://radarr.example.com/signin-oidc";
+    private const string RadarrLoggedOut = "https://radarr.example.com/signout-callback-oidc";
+
+    private void AddClient(string id, string? sharedSubject = null, string? backchannelLogoutUri = null)
+    {
+        _oidcConfig.Clients.Add(new OidcClient
+        {
+            ClientId = id,
+            RedirectUris = [$"https://{id}.example.com/signin-oidc"],
+            PostLogoutRedirectUris = [$"https://{id}.example.com/signout-callback-oidc"],
+            SharedSubject = sharedSubject,
+            BackchannelLogoutUri = backchannelLogoutUri
+        });
+    }
+
+    private JwtSecurityToken SignIn(OidcService service, string client, Identity? identity = null)
+    {
+        var redirect = $"https://{client}.example.com/signin-oidc";
+        var code = service.CreateAuthorizationCode(identity ?? _identity, client, redirect, "n");
+        return new JwtSecurityTokenHandler().ReadJwtToken(
+            service.ExchangeCodeForToken("https://login.example.com", code, client, redirect).IdToken);
+    }
+
+    [TestCase(null, true, true)]
+    [TestCase("openid", false, false)]
+    [TestCase("openid email", false, true)]
+    [TestCase("openid profile", true, false)]
+    [TestCase("openid Profile emails", false, false)]
+    public void Tokens_OnlyIncludeWhatWasAskedFor(string? scope, bool profile, bool email)
+    {
+        AddClient("jellyfin");
+        _identity.Thumbnail = new Thumbnail("https://plex.tv/users/1/avatar");
+        var service = CreateService();
+        const string redirect = "https://jellyfin.example.com/signin-oidc";
+
+        var code = service.CreateAuthorizationCode(_identity, "jellyfin", redirect, "n", scope: scope);
+        var response = service.ExchangeCodeForToken("https://login.example.com", code, "jellyfin", redirect);
+
+        foreach (var token in new[] { response.IdToken, response.AccessToken })
+        {
+            var claims = new JwtSecurityTokenHandler().ReadJwtToken(token).Claims.Select(c => c.Type).ToArray();
+            Assert.That(claims, Is.SupersetOf(new[] { "sub", "sid", "nonce" }));
+            foreach (var claim in new[] { "preferred_username", "name", "picture", Constants.AccessTierClaim })
+            {
+                Assert.That(claims.Contains(claim), Is.EqualTo(profile), claim);
+            }
+            foreach (var claim in new[] { "email", "email_verified" })
+            {
+                Assert.That(claims.Contains(claim), Is.EqualTo(email), claim);
+            }
+        }
+    }
+
+    [Test]
+    public void SharedSubject_IsSetPerClient_AndHidesTheRealUser()
+    {
+        AddClient("radarr", "movies");
+        AddClient("sonarr", "shows");
+        AddClient("jellyfin");
+        var service = CreateService();
+
+        var radarr = SignIn(service, "radarr");
+        Assert.That(radarr.Subject, Is.EqualTo("movies"));
+        Assert.That(SignIn(service, "sonarr").Subject, Is.EqualTo("shows"));
+        Assert.That(SignIn(service, "jellyfin").Subject, Is.EqualTo("victim-uuid-0001"));
+
+        var values = string.Join('\n', radarr.Claims.Select(c => c.Value));
+        Assert.That(values, Does.Not.Contain("victim").IgnoreCase);
+        Assert.That(radarr.Claims.Any(c => c.Type is "email" or "picture" or Constants.AccessTierClaim), Is.False);
+    }
+
+    [TestCase("")]
+    [TestCase("  ")]
+    public void SharedSubject_Blank_IsOff(string sharedSubject)
+    {
+        AddClient("radarr", sharedSubject);
+        var service = CreateService();
+
+        Assert.That(service.UsesSharedIdentity("radarr"), Is.False);
+        Assert.That(SignIn(service, "radarr").Subject, Is.EqualTo("victim-uuid-0001"));
+    }
+
+    [Test]
+    public void SharedSubject_IsNeverSentToAnUnregisteredAddress_EvenOnATrustedCookieDomain()
+    {
+        _oidcConfig.TrustCookieDomainClients = true;
+        AddClient("radarr", "movies");
+        var service = CreateService();
+
+        Assert.That(service.IsRedirectUriAllowed("radarr", "https://wiki.example.com/cb"), Is.False);
+        Assert.That(service.IsRedirectUriAllowed("radarr", RadarrCallback), Is.True);
+    }
+
+    [TestCase(true, "true")]
+    [TestCase(false, "false")]
+    public void EmailVerified_ReflectsPlex(bool confirmed, string expected)
+    {
+        AddClient("jellyfin");
+        _identity.EmailVerified = confirmed;
+
+        var token = SignIn(CreateService(), "jellyfin");
+
+        Assert.That(token.Claims.Single(c => c.Type == "email_verified").Value, Is.EqualTo(expected));
+    }
+
+    // --- Logout requests ----------------------------------------------------------------------
+
+    [Test]
+    public void LogoutRequest_HintForTheSignedInUser_IsConfirmedAndRedirects()
+    {
+        AddClient("radarr", "movies");
+        var service = CreateService();
+        var hint = SignIn(service, "radarr").RawData;
+
+        var request = service.ValidateLogoutRequest(_identity, null, hint, RadarrLoggedOut, "a&b");
+
+        Assert.That(request.Confirmed, Is.True);
+        Assert.That(request.RedirectUri, Is.EqualTo(RadarrLoggedOut + "?state=a%26b"));
+    }
+
+    [Test]
+    public void LogoutRequest_HintForAnotherUserOfTheSameSharedIdentity_IsNotConfirmed()
+    {
+        AddClient("radarr", "movies");
+        var service = CreateService();
+        var other = new Identity(_identity.AsClaims()) { UserIdentifier = new UserIdentifier("attacker") };
+        var hint = SignIn(service, "radarr", other).RawData;
+
+        Assert.That(service.ValidateLogoutRequest(_identity, null, hint, null, null).Confirmed, Is.False);
+    }
+
+    [Test]
+    public void LogoutRequest_WithoutAValidHint_IsNotConfirmed()
+    {
+        AddClient("radarr");
+        AddClient("sonarr");
+        var service = CreateService();
+        var hint = SignIn(service, "radarr").RawData;
+        var logoutToken = service.CreateLogoutToken(new OidcSession
+            { SessionId = "s", ClientId = "radarr", Issuer = "https://login.example.com" });
+
+        Assert.That(service.ValidateLogoutRequest(_identity, "radarr", null, RadarrLoggedOut, null).Confirmed, Is.False);
+        Assert.That(service.ValidateLogoutRequest(_identity, null, "rubbish", null, null).Confirmed, Is.False);
+        Assert.That(service.ValidateLogoutRequest(_identity, null, hint[..^8] + "AAAAAAAA", null, null).Confirmed, Is.False);
+        Assert.That(service.ValidateLogoutRequest(_identity, null, logoutToken, null, null).Confirmed, Is.False);
+        Assert.That(service.ValidateLogoutRequest(_identity, "sonarr", hint, null, null).Confirmed, Is.False);
+    }
+
+    [Test]
+    public void LogoutRequest_OnlyRedirectsToTheClientsOwnRegisteredAddresses()
+    {
+        AddClient("radarr");
+        AddClient("sonarr");
+        var service = CreateService();
+        var hint = SignIn(service, "sonarr").RawData;
+
+        Assert.That(service.ValidateLogoutRequest(_identity, "radarr", null, RadarrLoggedOut, null).RedirectUri, Is.EqualTo(RadarrLoggedOut));
+        Assert.That(service.ValidateLogoutRequest(_identity, "radarr", null, "https://attacker.example/", null).RedirectUri, Is.Null);
+        Assert.That(service.ValidateLogoutRequest(_identity, "radarr", null, RadarrLoggedOut + "/x", null).RedirectUri, Is.Null);
+        Assert.That(service.ValidateLogoutRequest(_identity, null, null, RadarrLoggedOut, null).RedirectUri, Is.Null);
+        Assert.That(service.ValidateLogoutRequest(_identity, null, hint, RadarrLoggedOut, null).RedirectUri, Is.Null);
+    }
+
+    // --- Remembering sessions -------------------------------------------------------------------
+
+    [Test]
+    public void Sessions_AreOnlyRememberedForClientsWithBackchannelLogout()
+    {
+        AddClient("radarr", "movies", "http://radarr:7878/logout/backchannel");
+        AddClient("sonarr", "shows");
+        AddClient("prowlarr", null, "file:///etc/passwd");
+        var store = Substitute.For<IOidcSessionStore>();
+        var service = new OidcService(_configurationService, store);
+
+        var token = SignIn(service, "radarr");
+        SignIn(service, "sonarr");
+        SignIn(service, "prowlarr");
+
+        store.Received(1).Add(Arg.Any<OidcSession>());
+        store.Received(1).Add(Arg.Is<OidcSession>(s =>
+            s.ClientId == "radarr" && s.UserIdentifier == "victim-uuid-0001" && s.Subject == null
+            && s.SessionId == token.Claims.Single(c => c.Type == "sid").Value));
+    }
+
+    [Test]
+    public void ExchangeCodeForToken_VerifierWithoutAChallenge_IsRejected()
+    {
+        var service = CreateServiceWithClient();
+        var code = service.CreateAuthorizationCode(_identity, "jellyfin", "https://jellyfin.example.com/cb", "n");
+
+        Assert.That(service.ExchangeCodeForToken("i", code, "jellyfin", "https://jellyfin.example.com/cb", null, "verifier"), Is.Null);
+    }
+
+    [Test]
+    public void RevokeAuthorizationCodes_OnlyAffectsThatUsersEarlierCodes()
+    {
+        AddClient("radarr");
+        var service = CreateService();
+        var other = new Identity(_identity.AsClaims()) { UserIdentifier = new UserIdentifier("other") };
+        string Code(Identity identity) => service.CreateAuthorizationCode(identity, "radarr", RadarrCallback, "n");
+        var (before, others) = (Code(_identity), Code(other));
+
+        service.RevokeAuthorizationCodes("victim-uuid-0001");
+        System.Threading.Thread.Sleep(20);
+        var after = Code(_identity);
+
+        Assert.That(service.ExchangeCodeForToken("i", before, "radarr", RadarrCallback), Is.Null);
+        Assert.That(service.ExchangeCodeForToken("i", others, "radarr", RadarrCallback), Is.Not.Null);
+        Assert.That(service.ExchangeCodeForToken("i", after, "radarr", RadarrCallback), Is.Not.Null);
+    }
+
+    [Test]
+    public void LogoutRequest_NobodySignedIn_IsNotConfirmed()
+    {
+        // Anyone can send a browser here with their own ID token, so this must not count as proof of whose browser it is
+        AddClient("radarr");
+        var service = CreateService();
+        var hint = SignIn(service, "radarr").RawData;
+
+        var request = service.ValidateLogoutRequest(new Identity([]), null, hint, null, null);
+
+        Assert.That(request.Confirmed, Is.False);
+        Assert.That(request.NobodySignedIn, Is.True);
+        Assert.That(service.ValidateLogoutRequest(new Identity([]), null, "rubbish", null, null).NobodySignedIn, Is.False);
+    }
+
+    [Test]
+    public void ExchangeCodeForToken_SignedOutMeanwhile_IssuesNothing()
+    {
+        AddClient("radarr", null, "http://radarr:7878/logout/backchannel");
+        var store = Substitute.For<IOidcSessionStore>();
+        var service = new OidcService(_configurationService, store);
+        store.When(s => s.Add(Arg.Any<OidcSession>())).Do(_ => service.RevokeAuthorizationCodes("victim-uuid-0001"));
+        var code = service.CreateAuthorizationCode(_identity, "radarr", RadarrCallback, "n");
+
+        Assert.That(service.ExchangeCodeForToken("i", code, "radarr", RadarrCallback), Is.Null);
+        store.Received(1).Remove(Arg.Any<string>());
     }
 }

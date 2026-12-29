@@ -87,6 +87,37 @@ export const SignedInTicket = ({ user, target, onSignOut }) => (
     </Ticket>
 );
 
+export const ConfirmSignOutTicket = ({ onSignOut }) => (
+    <Ticket label="Sign out">
+        <h1>Sign out?</h1>
+        <p>You'll need to sign in again to use this server's services. Some may keep you signed in until you sign out of them too.</p>
+        <div className="ticket__actions">
+            <button type="button" className="ticket-button" onClick={onSignOut}>Sign out</button>
+            <a className="ticket-button ticket-button--secondary" href="/">Stay signed in</a>
+        </div>
+    </Ticket>
+);
+
+export const SignOutFailedTicket = ({ onRetry }) => (
+    <Ticket voided stamp="MISPRINT" label="Sign-out error">
+        <h1>You may still be signed in</h1>
+        <p>We couldn't finish signing you out. Check your connection, then try again.</p>
+        <div className="ticket__actions">
+            <button type="button" className="ticket-button" onClick={onRetry}>Try again</button>
+        </div>
+    </Ticket>
+);
+
+export const SignedOutTicket = () => (
+    <Ticket label="Signed out">
+        <h1>You're signed out</h1>
+        <p>Thanks for coming. On a shared computer, close the browser too.</p>
+        <div className="ticket__actions">
+            <a className="ticket-button" href="/">Sign in again</a>
+        </div>
+    </Ticket>
+);
+
 export const NoAccessTicket = ({ user, onSignOut, onCheckAgain }) => (
     <Ticket voided stamp="NO SEAT" label="No access to this server">
         <h1>You're signed in, but not on this server</h1>

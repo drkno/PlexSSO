@@ -159,15 +159,24 @@ class PlexOAuth extends EventEmitter {
         return json;
     }
 
+    /** Whether this browser would sign itself back in ("remember me"). */
+    isRemembered() {
+        return !!localStorage.getItem('plex_token');
+    }
+
     async logout() {
+        // Even if the request fails, don't let this browser sign itself back in
+        localStorage.removeItem('plex_token');
         const csrfToken = await getFreshCsrfToken();
-        await fetch('/api/v2/logout', {
+        const response = await fetch('/api/v2/logout', {
             method: 'POST',
             headers: {
                 [CsrfHeaderName]: csrfToken
             }
         });
-        localStorage.removeItem('plex_token');
+        if (!response.ok) {
+            throw new Error(`Signing out failed with status ${response.status}`);
+        }
         this._setLoggedInStatus({
             success: true,
             loggedIn: false,

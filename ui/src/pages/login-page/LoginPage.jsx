@@ -67,7 +67,12 @@ const LoginPage = ({ onSignedIn }) => {
     };
 
     const signOut = async () => {
-        apply(await PlexOAuth.logout());
+        try {
+            apply(await PlexOAuth.logout());
+        } catch (e) {
+            console.error(e);
+            setPhase('error');
+        }
     };
 
     const checkAgain = async () => {

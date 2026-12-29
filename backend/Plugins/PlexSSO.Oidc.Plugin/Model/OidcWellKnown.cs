@@ -13,6 +13,12 @@ public class OidcWellKnown {
     public string JwksUri { get; set; }
     [JsonPropertyName("userinfo_endpoint")]
     public string UserinfoEndpoint { get; set; }
+    [JsonPropertyName("end_session_endpoint")]
+    public string EndSessionEndpoint { get; set; }
+    [JsonPropertyName("backchannel_logout_supported")]
+    public bool BackchannelLogoutSupported { get; set; }
+    [JsonPropertyName("backchannel_logout_session_supported")]
+    public bool BackchannelLogoutSessionSupported { get; set; }
     [JsonPropertyName("scopes_supported")]
     public string[] ScopesSupported { get; set; }
     [JsonPropertyName("response_types_supported")]

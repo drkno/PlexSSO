@@ -36,6 +36,27 @@ public class OidcClient
     /// client's logins are checked against. Defaults to <see cref="ClientId"/>.
     /// </summary>
     public string ServiceName { get; set; }
+
+    /// <summary>
+    /// Optional, OPT-IN. Signs every permitted user in to this client as one identity: tokens carry this value as the
+    /// subject and name, and nothing about the real user. For services that accept a single OIDC user, such as Radarr
+    /// and Sonarr. Each client has its own value, so services can share different identities or none.
+    ///
+    /// WARNING: everyone allowed by this client's access rules gets whatever that identity can do in the service.
+    /// </summary>
+    public string SharedSubject { get; set; }
+
+    /// <summary>
+    /// Optional. Where to POST an OIDC back-channel logout token when a user signs out or loses access. While set,
+    /// PlexSSO remembers this client's sessions (encrypted, including the Plex token needed to re-check access).
+    /// </summary>
+    public string BackchannelLogoutUri { get; set; }
+
+    /// <summary>
+    /// The exact, complete post_logout_redirect_uri value(s) a user may be sent to after signing out via this client.
+    /// Matched like <see cref="RedirectUris"/>.
+    /// </summary>
+    public string[] PostLogoutRedirectUris { get; set; } = [];
 }
 
 public class OidcConfig
@@ -83,4 +104,10 @@ public class OidcConfig
     /// code_challenge always have it enforced at /oidc/token, regardless of this setting.
     /// </summary>
     public bool RequirePkce { get; set; } = false;
+
+    /// <summary>
+    /// How long a session at a client with a <see cref="OidcClient.BackchannelLogoutUri"/> may last before PlexSSO ends
+    /// it and the user has to sign in again. Also bounds how long their Plex token is kept.
+    /// </summary>
+    public int ClientSessionLifetimeDays { get; set; } = 30;
 }

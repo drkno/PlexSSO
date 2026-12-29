@@ -163,8 +163,13 @@ const AdminPage = ({ user }) => {
     };
 
     const signOut = async () => {
-        await PlexOAuth.logout();
-        window.location = '/';
+        try {
+            await PlexOAuth.logout();
+            window.location = '/';
+        } catch {
+            // It can explain and retry
+            window.location = '/sso/logout';
+        }
     };
 
     const section = sections.find(s => s.id === active);

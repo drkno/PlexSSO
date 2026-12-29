@@ -17,6 +17,12 @@ namespace PlexSSO.Model.Internal
         public Thumbnail Thumbnail { get; set; } = new Thumbnail("https://about:blank");
         public bool IsAuthenticated { get; set; }
 
+        /// <summary>
+        /// Whether Plex currently reports <see cref="Email"/> as confirmed. Looked up when needed and deliberately not
+        /// part of <see cref="AsClaims"/>, so a stale answer is never read back from the cookie.
+        /// </summary>
+        public bool EmailVerified { get; set; }
+
         public Identity(in IEnumerable<Claim> claims)
         {
             foreach (var claim in claims)

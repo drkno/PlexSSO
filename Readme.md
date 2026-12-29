@@ -16,11 +16,11 @@ This is designed to sit in front of various services and replace their authentic
 - NzbGet
 - Ombi
 - Prowlarr
-- Radarr
+- Radarr (also via [OIDC](docs/radarr-sonarr.md))
 - Readarr / Bookshelf
 - Sabnzbd
 - Seerr
-- Sonarr
+- Sonarr (also via [OIDC](docs/radarr-sonarr.md))
 - Tautulli / PlexPy
 - Threadfin
 - Transcoderr
