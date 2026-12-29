@@ -50,7 +50,7 @@ const RuleEditor = ({ service, rule, onChange, onRemove }) => (
                 <TagInput
                     label="Exempt usernames"
                     values={rule.exempt}
-                    placeholder="Add a Plex username"
+                    placeholder="Username or uuid:…"
                     onChange={exempt => onChange({ exempt })} />
             </div>
             <label className="admin-field">

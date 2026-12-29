@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../../common/api';
+import { pluginAdminSections } from '../../common/pluginUi';
 import PlexOAuth from '../../common/PlexOAuth';
 import Background from '../../img/background.jpg';
 import { newId, Notice, SaveBar } from './components';
@@ -8,7 +9,6 @@ import Providers from './sections/Providers';
 import AccessRules from './sections/AccessRules';
 import TwoFactor from './sections/TwoFactor';
 import Integrations from './sections/Integrations';
-import OidcClients from './sections/OidcClients';
 import Plugins from './sections/Plugins';
 import './AdminPage.css';
 
@@ -18,7 +18,7 @@ const sections = [
     { id: 'rules', label: 'Access rules', description: 'Everyone shared on your server gets every service, unless a rule says otherwise.', Component: AccessRules },
     { id: 'two-factor', label: 'Two-factor', description: 'Require two-step verification on people\'s Plex accounts.', Component: TwoFactor },
     { id: 'integrations', label: 'Integrations', description: 'Sign people into these apps with their own account when they arrive from SSO.', Component: Integrations },
-    { id: 'oidc', label: 'OIDC clients', description: 'Apps allowed to use this site as their login.', Component: OidcClients },
+    ...pluginAdminSections,
     { id: 'plugins', label: 'Plugins', description: 'Plugins found in the plugin directory.', Component: Plugins }
 ];
 
@@ -77,6 +77,9 @@ export const adminErrorMessage = ({ status, data }) => {
     }
     if (status === 403 && data?.error === 'twoFactorUnavailable') {
         return 'Plex couldn\'t confirm two-factor authentication on your account right now. Try again shortly.';
+    }
+    if (status === 403 && data?.error === 'signInAgain') {
+        return 'Sign out and in again at this address to use the admin panel.';
     }
     if (status === 403) {
         return 'Only the server owner can use the admin panel.';
@@ -163,8 +166,13 @@ const AdminPage = ({ user }) => {
     };
 
     const signOut = async () => {
-        await PlexOAuth.logout();
-        window.location = '/';
+        try {
+            await PlexOAuth.logout();
+            window.location = '/';
+        } catch {
+            // It can explain and retry
+            window.location = '/sso/logout';
+        }
     };
 
     const section = sections.find(s => s.id === active);
@@ -211,7 +219,9 @@ const AdminPage = ({ user }) => {
                 {saveError && <Notice kind="error">{saveError}</Notice>}
                 {!draft && !loadError && <p className="admin-hint">Loading…</p>}
                 {draft && (
-                    <SectionComponent draft={draft} update={update} plugins={plugins} />
+                    <Suspense fallback={<p className="admin-hint">Loading…</p>}>
+                        <SectionComponent draft={draft} update={update} plugins={plugins} />
+                    </Suspense>
                 )}
             </main>
 

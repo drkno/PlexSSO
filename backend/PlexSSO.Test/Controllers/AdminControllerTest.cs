@@ -4,6 +4,7 @@ using System.IO;
 using System.Security.Claims;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.AspNetCore.Http;
@@ -18,7 +19,9 @@ using PlexSSO.Model.API;
 using PlexSSO.Model.Internal;
 using PlexSSO.Model.Types;
 using PlexSSO.Plugin;
+using PlexSSO.Service.Auth;
 using PlexSSO.Service.Config;
+using PlexSSO.Test.Service.Auth;
 using PlexSSO.Service.PlexClient;
 using PlexSSO.Service.Plugin;
 
@@ -31,6 +34,8 @@ public class AdminControllerTest
     private PluginInventory _inventory;
     private IPlexClient _plexClient;
     private MemoryCache _cache;
+    private readonly IDataProtectionProvider _dataProtection = new EphemeralDataProtectionProvider();
+    private SessionService _sessions;
 
     [SetUp]
     public void SetUp()
@@ -46,6 +51,7 @@ public class AdminControllerTest
         _plexClient = Substitute.For<IPlexClient>();
         _plexClient.IsTwoFactorEnabled(Arg.Any<AccessToken>()).Returns(true);
         _cache = new MemoryCache(new MemoryCacheOptions());
+        _sessions = SessionServiceFactory.Create(null, _dataProtection);
         _inventory = new PluginInventory();
         _inventory.Add("sample", true);
         _inventory.Add("disabled", false);
@@ -58,20 +64,26 @@ public class AdminControllerTest
         _cache.Dispose();
     }
 
-    private AdminController CreateController(AccessTier? tier)
+    private AdminController CreateController(AccessTier? tier, string hostSession = "session")
     {
-        var controller = new AdminController(_configurationService, _inventory, _plexClient, _cache, Substitute.For<ILogger<AdminController>>());
+        var controller = new AdminController(_configurationService, _inventory, _plexClient, _sessions, _cache, Substitute.For<ILogger<AdminController>>());
         var claims = new List<Claim>();
         if (tier != null)
         {
             claims.Add(new Claim(Constants.AccessTokenClaim, "token"));
             claims.Add(new Claim(Constants.UsernameClaim, "owner"));
             claims.Add(new Claim(Constants.AccessTierClaim, tier.ToString()));
+            claims.Add(new Claim(Constants.SessionIdClaim, "session"));
         }
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Test")) }
         };
+        if (hostSession != null)
+        {
+            controller.Request.Headers.Cookie =
+                $"{Constants.HostCookieName}={_dataProtection.CreateProtector("PlexSSO.HostSession").Protect(hostSession)}";
+        }
         return controller;
     }
 
@@ -196,13 +208,13 @@ public class AdminControllerTest
         Assert.That(shown["apiKey"]!.ToString(), Is.EqualTo(AdminController.SecretPlaceholder));
         Assert.That(shown.ToJsonString(), Does.Not.Contain("super-secret").And.Not.Contain("s1"));
 
-        shown["publicHostname"] = "https://b.example.com";
+        shown["note"] = "changed";
         // A new client is added in front, so the existing one moves position
         ((JsonArray)shown["clients"]!).Insert(0, new JsonObject { ["clientId"] = "two", ["clientSecret"] = "s2" });
         await controller.SavePluginConfig("sample", JsonNode.Parse(shown.ToJsonString())!.AsObject());
 
         var stored = _configurationService.GetPluginConfigJson("sample")!;
-        Assert.That(stored["publicHostname"]!.ToString(), Is.EqualTo("https://b.example.com"));
+        Assert.That(stored["note"]!.ToString(), Is.EqualTo("changed"));
         Assert.That(stored["apiKey"]!.ToString(), Is.EqualTo("super-secret"));
         Assert.That(stored["clients"]![0]!["clientSecret"]!.ToString(), Is.EqualTo("s2"));
         Assert.That(stored["clients"]![1]!["clientSecret"]!.ToString(), Is.EqualTo("s1"));
@@ -329,5 +341,65 @@ public class AdminControllerTest
         var stored = _configurationService.GetPluginConfigJson("sample")!;
         Assert.That(stored["clients"]![0]!["clientId"]!.ToString(), Is.EqualTo("one"));
         Assert.That(stored["clients"]![0]!["clientSecret"]!.ToString(), Is.EqualTo("s1"));
+    }
+
+    [TestCase(null)]
+    [TestCase("another-session")]
+    public async Task Owner_WithOnlyTheSharedCookie_IsRejected(string hostSession)
+    {
+        var result = await CreateController(AccessTier.Owner, hostSession).GetConfig();
+
+        Assert.That(StatusOf(result.Result), Is.EqualTo(403));
+        Assert.That(((result.Result as ObjectResult)?.Value as AdminSaveResponse)?.Error,
+            Is.EqualTo(AdminController.SignInAgainError));
+    }
+
+    [Test]
+    public async Task SaveConfig_RuleWithoutATier_IsRejected()
+    {
+        var update = ValidUpdate();
+        update.AccessControls["sonarr"][0].MinimumAccessTier = null;
+
+        Assert.That(StatusOf((await CreateController(AccessTier.Owner).SaveConfig(update)).Result), Is.EqualTo(400));
+    }
+
+    [TestCase("""{"publicHostname":"https://evil.example","apiKey":"********"}""", 400)]
+    [TestCase("""{"PublicHostname":"https://evil.example","apiKey":"********"}""", 400)]
+    [TestCase("""{"publicHostname":"https://tautulli.example.com","PUBLICHOSTNAME":"https://evil.example","apiKey":"********"}""", 400)]
+    [TestCase("""{"publicHostname":"https://new.example.com","apiKey":"new-key"}""", null)]
+    [TestCase("""{"publicHostname":"https://tautulli.example.com","apiKey":"********"}""", null)]
+    [TestCase("""{"publicHostname":null,"apiKey":"********"}""", null)]
+    public async Task SavePluginConfig_NewAddress_NeedsTheKeyAgain(string update, int? status)
+    {
+        File.WriteAllText(Path.Combine(_configDirectory, "sample.config.json"),
+            """{"publicHostname":"https://tautulli.example.com","apiKey":"stored-key"}""");
+
+        var result = await CreateController(AccessTier.Owner).SavePluginConfig("sample", JsonNode.Parse(update)!.AsObject());
+
+        Assert.That(StatusOf(result.Result), Is.EqualTo(status));
+    }
+
+    [Test]
+    public async Task PluginConfigField_SecretFlag_MasksFieldAndGuardsUrlChanges()
+    {
+        _inventory.Add("custom", true, configFields:
+        [
+            new PluginConfigField("endpoint", "Endpoint", Type: "url"),
+            new PluginConfigField("pin", "PIN", Type: "password", Secret: true)
+        ]);
+        File.WriteAllText(Path.Combine(_configDirectory, "custom.config.json"),
+            """{"endpoint":"https://app.example.com","pin":"1234"}""");
+
+        var controller = CreateController(AccessTier.Owner);
+        var shown = (await controller.GetPluginConfig("custom")).Value!;
+        Assert.That(shown["pin"]!.ToString(), Is.EqualTo(AdminController.SecretPlaceholder));
+
+        var moved = await controller.SavePluginConfig("custom",
+            JsonNode.Parse("""{"endpoint":"https://evil.example","pin":"********"}""")!.AsObject());
+        Assert.That(StatusOf(moved.Result), Is.EqualTo(400));
+
+        var updated = await controller.SavePluginConfig("custom",
+            JsonNode.Parse("""{"endpoint":"https://new.example.com","pin":"5678"}""")!.AsObject());
+        Assert.That(StatusOf(updated.Result), Is.Null);
     }
 }

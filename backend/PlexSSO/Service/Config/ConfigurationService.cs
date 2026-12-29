@@ -40,6 +40,11 @@ public class ConfigurationService : IConfigurationService
         var configFile = Path.Join(_configDirectory, Constants.ConfigurationFileName);
         Config = LoadConfig<PlexSsoConfig>(configFile, configuration);
         _pluginConfigs = new Dictionary<string, object>();
+        if (string.IsNullOrWhiteSpace(Config.PlexClientIdentifier))
+        {
+            Config.PlexClientIdentifier = "PlexSSO-" + Guid.NewGuid().ToString("N");
+            SaveConfig(configFile, Config);
+        }
     }
 
     public PlexSsoConfig Config { get; }

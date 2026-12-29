@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -21,7 +22,13 @@ namespace PlexSSO
             configureBuilder?.Invoke(builder);
 
             // Configure web host defaults
-            builder.WebHost.ConfigureKestrel((context, options) => options.AddServerHeader = false);
+            builder.WebHost.ConfigureKestrel((context, options) =>
+            {
+                options.AddServerHeader = false;
+                // Otherwise anyone with e.g. an accent in their name gets an error instead of access
+                options.ResponseHeaderEncodingSelector = name =>
+                    name is Constants.SsoResponseUserHeader or Constants.SsoResponseEmailHeader ? Encoding.UTF8 : null;
+            });
             builder.WebHost.UseUrls($"http://0.0.0.0:{Constants.PortNumber}/");
 
             // Instantiate Startup and register services

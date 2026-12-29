@@ -47,6 +47,25 @@ export const getUser = async () => {
     return ok ? data : null;
 };
 
+let pluginUiManifestPromise = null;
+
+/** Enabled UI plugins and allowed login return paths from the server (caches successful responses only). */
+export const getPluginUiManifest = () => {
+    if (!pluginUiManifestPromise) {
+        pluginUiManifestPromise = request('GET', '/api/v2/plugins/ui').then(({ ok, data }) => {
+            if (!ok || !data) {
+                pluginUiManifestPromise = null;
+                throw new Error('Could not load plugin UI manifest');
+            }
+            return data;
+        }, err => {
+            pluginUiManifestPromise = null;
+            throw err;
+        });
+    }
+    return pluginUiManifestPromise;
+};
+
 export const adminApi = {
     getConfig: () => request('GET', '/api/v2/admin/config'),
     saveConfig: config => request('PUT', '/api/v2/admin/config', config),

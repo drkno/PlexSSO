@@ -25,6 +25,7 @@ namespace PlexSSO.Service.Auth;
 public class AccessTierRevalidator(
     IPlexClient plexClient,
     TwoFactorPolicy twoFactorPolicy,
+    SessionService sessions,
     IMemoryCache cache,
     ILogger<AccessTierRevalidator> logger)
     : CookieAuthenticationEvents
@@ -40,6 +41,14 @@ public class AccessTierRevalidator(
             return;
         }
 
+        if (!sessions.IsValid(identity))
+        {
+            logger.LogDebug("Session for {user} was signed out or is too old", identity.Username);
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return;
+        }
+
         // Sessions are only valid for the server PlexSSO is currently configured for. Without this, changing the
         // server identifier would leave the previous server's users (and its owner) signed in indefinitely.
         var configuredServer = GetConfiguredServerIdentifier();
@@ -51,10 +60,7 @@ public class AccessTierRevalidator(
             return;
         }
 
-        var currentTier = configuredServer == null
-            // The identifier can't be read right now (e.g. Preferences.xml unavailable): treat like plex.tv being down
-            ? AccessTier.Failure
-            : await GetCurrentAccessTier(identity, configuredServer);
+        var currentTier = await GetCurrentAccessTier(identity);
         if (currentTier == AccessTier.Failure)
         {
             // plex.tv is unavailable, keep the existing tier rather than locking everyone out
@@ -80,6 +86,23 @@ public class AccessTierRevalidator(
         }
     }
 
+    /// <summary>
+    /// The access identity has right now, including the two-factor requirement. NoAccess if it was issued for a server
+    /// PlexSSO is no longer configured for; Failure if this can't be determined, in which case keep what they had.
+    /// </summary>
+    public async Task<AccessTier> GetCurrentAccessTier(Identity identity)
+    {
+        var configuredServer = GetConfiguredServerIdentifier();
+        if (configuredServer == null)
+        {
+            // The identifier can't be read right now (e.g. Preferences.xml unavailable): treat like plex.tv being down
+            return AccessTier.Failure;
+        }
+        return identity.ServerIdentifier == configuredServer
+            ? await GetCurrentAccessTier(identity, configuredServer)
+            : AccessTier.NoAccess;
+    }
+
     private ServerIdentifier GetConfiguredServerIdentifier()
     {
         try
@@ -102,7 +125,7 @@ public class AccessTierRevalidator(
             var tier = await plexClient.GetAccessTier(serverIdentifier, identity.AccessToken);
             if (tier is not (AccessTier.Failure or AccessTier.NoAccess))
             {
-                var twoFactorSatisfied = await twoFactorPolicy.IsSatisfied(identity.Username, identity.AccessToken);
+                var twoFactorSatisfied = await twoFactorPolicy.IsSatisfied(identity);
                 tier = twoFactorSatisfied switch
                 {
                     false => AccessTier.NoAccess,

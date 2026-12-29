@@ -43,6 +43,9 @@ namespace PlexSSO.Model.API
     public class UserResponse
     {
         public bool LoggedIn { get; init; }
+
+        /// <summary>The permanent ID of the Plex account, for ownerIdentifier and "uuid:" exemptions.</summary>
+        public string UserIdentifier { get; init; }
         public string Username { get; init; }
         public string DisplayName { get; init; }
         public string Email { get; init; }

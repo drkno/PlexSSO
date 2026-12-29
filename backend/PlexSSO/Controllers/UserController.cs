@@ -24,6 +24,7 @@ namespace PlexSSO.Controllers
             return new UserResponse
             {
                 LoggedIn = true,
+                UserIdentifier = Identity.UserIdentifier?.Value,
                 Username = Identity.Username?.Value,
                 DisplayName = Identity.DisplayName?.Value,
                 Email = Identity.Email?.Value,

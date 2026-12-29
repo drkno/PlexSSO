@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import PlexOAuth from '../../common/PlexOAuth';
-import { getUser } from '../../common/api';
+import { getPluginUiManifest, getUser } from '../../common/api';
 import { PosterBackdrop } from '../../common/components/ticket/Ticket';
-import { getRedirectParams } from './redirect';
-import { BlockedTicket, ErrorTicket, LoadingTicket, NoAccessTicket, SignedInTicket, SignInTicket } from './views';
+import { getRedirectParams, hasReturnUrl } from './redirect';
+import { BlockedTicket, ConnectionFailedTicket, ErrorTicket, LoadingTicket, NoAccessTicket, SignedInTicket, SignInTicket } from './views';
 
 const phaseFor = result => {
     if (result.accessBlocked) {
@@ -16,14 +16,37 @@ const phaseFor = result => {
  * Sign-in and its outcomes. `onSignedIn` lets another page (the admin panel) take over once a user is signed in.
  */
 const LoginPage = ({ onSignedIn }) => {
-    const target = useMemo(getRedirectParams, []);
+    const [targetState, setTargetState] = useState(() => (
+        hasReturnUrl() ? { status: 'loading', target: null } : { status: 'ready', target: getRedirectParams() }
+    ));
     const [phase, setPhase] = useState('loading');
     const [message, setMessage] = useState(null);
     const [failed, setFailed] = useState(false);
     const [user, setUser] = useState(null);
     const [authUrl, setAuthUrl] = useState(null);
-    const [remember, setRemember] = useState(() => !!localStorage.getItem('plex_token'));
+    const [remember, setRemember] = useState(false);
 
+    useEffect(() => {
+        if (targetState.status !== 'loading') {
+            return undefined;
+        }
+        let cancelled = false;
+        getPluginUiManifest()
+            .then(manifest => {
+                if (!cancelled) {
+                    setTargetState({ status: 'ready', target: getRedirectParams(manifest.loginReturnPaths || []) });
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setTargetState({ status: 'failed', target: null });
+                }
+            });
+        return () => { cancelled = true; };
+    }, [targetState.status]);
+
+    const targetReady = targetState.status === 'ready';
+    const target = targetState.target;
     const service = target?.service || '';
     const path = target?.path || '/';
 
@@ -35,9 +58,12 @@ const LoginPage = ({ onSignedIn }) => {
     }, []);
 
     useEffect(() => {
-        PlexOAuth.on('authUrl', setAuthUrl);
-        PlexOAuth.isLoggedIn(service, path).then(apply);
-    }, [service, path, apply]);
+        if (targetReady) {
+            PlexOAuth.isLoggedIn(service, path).then(apply);
+        }
+    }, [targetReady, service, path, apply]);
+
+    useEffect(() => PlexOAuth.on('authUrl', setAuthUrl), []);
 
     useEffect(() => {
         if (phase === 'signedIn' && user && onSignedIn) {
@@ -67,20 +93,27 @@ const LoginPage = ({ onSignedIn }) => {
     };
 
     const signOut = async () => {
-        apply(await PlexOAuth.logout());
+        try {
+            apply(await PlexOAuth.logout());
+        } catch (e) {
+            console.error(e);
+            setPhase('error');
+        }
     };
 
     const checkAgain = async () => {
-        setPhase('loading');
-        const token = localStorage.getItem('plex_token');
         // Signing in again re-reads the user's access from Plex
-        apply(await PlexOAuth.login(!!token, service, path, token));
+        await signIn();
     };
 
-    const muted = ['blocked', 'error'].includes(phase) || (phase === 'signedIn' && user?.tier === 'NoAccess');
+    const muted = targetState.status === 'failed'
+        || ['blocked', 'error'].includes(phase)
+        || (phase === 'signedIn' && user?.tier === 'NoAccess');
 
     let content;
-    switch (phase) {
+    if (targetState.status === 'failed') {
+        content = <ConnectionFailedTicket onRetry={() => setTargetState({ status: 'loading', target: null })} />;
+    } else switch (phase) {
         case 'signedOut':
         case 'waiting':
             content = (

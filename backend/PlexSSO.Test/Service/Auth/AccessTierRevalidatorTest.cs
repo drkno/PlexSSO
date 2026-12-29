@@ -1,3 +1,4 @@
+using System;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication;
@@ -19,6 +20,7 @@ public class AccessTierRevalidatorTest
 {
     private IPlexClient _plexClient = null!;
     private MemoryCache _cache = null!;
+    private readonly SessionService _sessions = SessionServiceFactory.Create();
     private AccessTierRevalidator _revalidator = null!;
 
     [SetUp]
@@ -33,14 +35,15 @@ public class AccessTierRevalidatorTest
     private AccessTierRevalidator CreateRevalidator(bool requireTwoFactor, params string[] exempt)
     {
         return new AccessTierRevalidator(_plexClient,
-            TwoFactorPolicyFactory.Create(_plexClient, requireTwoFactor, exempt), _cache,
+            TwoFactorPolicyFactory.Create(_plexClient, requireTwoFactor, exempt), _sessions, _cache,
             Substitute.For<ILogger<AccessTierRevalidator>>());
     }
 
     [TearDown]
     public void TearDown() => _cache.Dispose();
 
-    private static CookieValidatePrincipalContext CreateContext(AccessTier tier)
+    private static CookieValidatePrincipalContext CreateContext(AccessTier tier, string sessionId = "session",
+        int expiresInMinutes = 60)
     {
         var identity = new Identity([])
         {
@@ -50,7 +53,9 @@ public class AccessTierRevalidatorTest
             ServerIdentifier = new ServerIdentifier("server"),
             Username = new Username("user"),
             DisplayName = new DisplayName("User"),
-            Email = new Email("user@example.com")
+            Email = new Email("user@example.com"),
+            SessionId = sessionId,
+            SessionExpiresAt = DateTimeOffset.UtcNow.AddMinutes(expiresInMinutes)
         };
         var principal = new ClaimsPrincipal(
             new ClaimsIdentity(identity.AsClaims(), CookieAuthenticationDefaults.AuthenticationScheme));
@@ -77,6 +82,21 @@ public class AccessTierRevalidatorTest
 
         Assert.That(context.Principal, Is.SameAs(original));
         Assert.That(context.ShouldRenew, Is.False);
+    }
+
+    [TestCase(null, 60, TestName = "Session from before sessions had IDs")]
+    [TestCase("old", -1, TestName = "Session past its end date")]
+    [TestCase("signed-out", 60, TestName = "Copy of a cookie that was signed out")]
+    public async Task ValidatePrincipal_WhenSessionOver_RejectsPrincipal_EvenIfPlexIsDown(string? sessionId, int expiresInMinutes)
+    {
+        _plexClient.GetAccessTier(default!, default!).ReturnsForAnyArgs(AccessTier.Failure);
+        _sessions.End(new DefaultHttpContext(),
+            new Identity([]) { SessionId = "signed-out", SessionExpiresAt = DateTimeOffset.UtcNow.AddMinutes(60) });
+        var context = CreateContext(AccessTier.Owner, sessionId!, expiresInMinutes);
+
+        await _revalidator.ValidatePrincipal(context);
+
+        Assert.That(context.Principal, Is.Null);
     }
 
     [Test]

@@ -8,11 +8,15 @@ services:
         restart: unless-stopped
         environment:
             - TZ=Australia/Sydney
+            - PUID=1654
+            - PGID=1654
         volumes:
             - /etc/localtime:/etc/localtime:ro
             - ./config/sso:/config
         command: -s ${PLEX_SERVER_ID} -c .example.com
-        user: sso:sso
+        # PlexSSO never runs as root. To choose which user it runs as, set PUID and PGID above
         stop_grace_period: 120s
         ports:
-            - 4200:4200
+            # Plain HTTP, so only for a reverse proxy on this host. If yours is also a container, remove this and put
+            # both on the same network instead
+            - 127.0.0.1:4200:4200

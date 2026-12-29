@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { SecretPlaceholder } from '../../../common/api';
-import { Card, Field, newId, Notice, TagInput, Toggle } from '../components';
-import usePluginConfig from '../usePluginConfig';
-import { PluginSaveControls } from './Integrations';
+import { SecretPlaceholder } from '@plexsso/common/api';
+import { Card, Field, newId, Notice, TagInput, Toggle } from '@plexsso/pages/sso-admin-page/components';
+import usePluginConfig from '@plexsso/pages/sso-admin-page/usePluginConfig';
+import { PluginSaveControls } from '@plexsso/pages/sso-admin-page/sections/Integrations';
+import './OidcClients.css';
 
 const randomSecret = () => {
     const bytes = new Uint8Array(32);
@@ -18,7 +19,7 @@ const protection = (client, requirePkce) => {
     return { label: 'No secret or PKCE', ok: false };
 };
 
-const ClientEditor = ({ client, requirePkce, onChange, onRemove }) => {
+const ClientEditor = ({ client, duplicate, requirePkce, onChange, onRemove }) => {
     const [revealed, setRevealed] = useState(false);
     const state = protection(client, requirePkce);
     const secretIsStored = client.clientSecret === SecretPlaceholder;
@@ -37,6 +38,7 @@ const ClientEditor = ({ client, requirePkce, onChange, onRemove }) => {
                 <span className={`admin-pill${state.ok ? ' admin-pill--ok' : ' admin-pill--warn'}`}>{state.label}</span>
                 <button type="button" className="admin-button admin-button--ghost" onClick={onRemove}>Remove</button>
             </div>
+            {duplicate && <Notice kind="error">Another client has this ID. Combine them: only the first one's settings are used.</Notice>}
             <div className="admin-grid-2">
                 <Field
                     label="Client secret"
@@ -74,6 +76,38 @@ const ClientEditor = ({ client, requirePkce, onChange, onRemove }) => {
                     values={client.redirectUris || []}
                     placeholder="https://app.example.com/callback"
                     onChange={redirectUris => onChange({ redirectUris })} />
+            </div>
+            <div className="admin-grid-2">
+                <Field
+                    label="Shared identity"
+                    hint="Signs everyone in to this app as this one user. For apps that only accept a single OIDC user, like Radarr and Sonarr: enter the same value as their OIDC User."
+                    readOnlyReason={client.sharedSubject ? 'Everyone this app\'s access rules allow will have this user\'s full access to it. With no rules, that\'s everyone on your Plex server.' : null}>
+                    <input
+                        className="admin-input"
+                        placeholder="Off: people sign in as themselves"
+                        value={client.sharedSubject || ''}
+                        onChange={e => onChange({ sharedSubject: e.target.value || null })} />
+                </Field>
+                <Field
+                    label="Back-channel logout URL"
+                    hint="Lets this site end sessions in the app when people sign out or lose access. Their Plex tokens are stored, encrypted, to check this. Clearing it ends the app's current sessions."
+                    readOnlyReason={client.backchannelLogoutUri && !/^https?:\/\/[^/]/i.test(client.backchannelLogoutUri) ? 'This must start with http:// or https://, or it won\'t be used.' : null}>
+                    <input
+                        className="admin-input"
+                        type="url"
+                        placeholder="https://radarr.example.com/logout/backchannel"
+                        value={client.backchannelLogoutUri || ''}
+                        onChange={e => onChange({ backchannelLogoutUri: e.target.value || null })} />
+                </Field>
+            </div>
+            <div className="admin-field">
+                <span className="admin-field__label">Addresses to return to after signing out (must match exactly)</span>
+                <TagInput
+                    mono
+                    label="Addresses to return to after signing out"
+                    values={client.postLogoutRedirectUris || []}
+                    placeholder="https://radarr.example.com/signout-callback-oidc"
+                    onChange={postLogoutRedirectUris => onChange({ postLogoutRedirectUris })} />
             </div>
         </div>
     );
@@ -117,6 +151,7 @@ const OidcClients = ({ plugins }) => {
                     <ClientEditor
                         key={keyFor(client)}
                         client={client}
+                        duplicate={!!client.clientId && clients.some(c => c !== client && c.clientId === client.clientId)}
                         requirePkce={config.requirePkce}
                         onChange={changes => {
                             const updated = { ...client, ...changes };
@@ -150,7 +185,7 @@ const OidcClients = ({ plugins }) => {
 
             <section className="admin-card admin-card--danger">
                 <Toggle
-                    label={`Trust every app under your cookie domain`}
+                    label="Trust every app under your cookie domain"
                     hint="Skips the client list for any redirect on your cookie domain. Only turn this on if nobody else can host a page anywhere on that domain."
                     checked={config.trustCookieDomainClients}
                     onChange={trustCookieDomainClients => plugin.update({ trustCookieDomainClients })} />

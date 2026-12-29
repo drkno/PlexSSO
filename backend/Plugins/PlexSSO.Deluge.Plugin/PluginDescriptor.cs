@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using System.Collections.Generic;
+using Microsoft.Extensions.DependencyInjection;
 using PlexSSO.Deluge.Plugin.Model;
 using PlexSSO.Deluge.Plugin.Service.DelugeClient;
 using PlexSSO.Plugin;
@@ -10,6 +11,15 @@ namespace PlexSSO.Deluge.Plugin
     public class PluginDescriptor : IPlugin
     {
         public string Name { get; } = DelugeConstants.PluginName;
+        public string DisplayName => "Deluge";
+        public string Description => "Signs people into Deluge.";
+        public IReadOnlyList<PluginConfigField> ConfigFields =>
+        [
+            new("publicHostname", "Public address",
+                Hint: "Where people reach it, and where PlexSSO signs them in. Must be reachable from PlexSSO.",
+                Placeholder: "https://app.example.com",
+                Type: "url")
+        ];
 
         public void RegisterServices(IServiceCollection services)
         {

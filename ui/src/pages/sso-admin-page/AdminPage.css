@@ -648,24 +648,3 @@ textarea.admin-input {
 .admin-rule__remove {
     align-self: flex-end;
 }
-
-/* OIDC clients */
-
-.admin-client {
-    border-top: 1px solid #EEF0F5;
-    padding-top: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-.admin-client__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-}
-
-.admin-client__head .admin-service-name {
-    flex: 1 1 200px;
-}

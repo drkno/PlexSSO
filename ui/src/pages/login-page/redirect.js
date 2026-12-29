@@ -1,12 +1,14 @@
-/**
- * The only same-origin path a returnUrl may point at: the OIDC plugin sends people here from /oidc/authorize.
- * Anything else (other paths, other origins, javascript: URLs) is ignored, so the login page can't be used to
- * redirect people elsewhere or run script.
- */
-const AllowedReturnPath = '/oidc/authorize';
+import { getPluginUi } from '../../common/pluginUi';
 
-export const toSafeReturnPath = returnUrl => {
-    if (!returnUrl) {
+export const hasReturnUrl = () => new URLSearchParams(window.location.search).has('returnUrl');
+
+/**
+ * Only same-origin paths explicitly registered by an enabled plugin (via IPlugin.AllowedLoginReturnPaths) are
+ * accepted for ?returnUrl=... Anything else (other paths, other origins, javascript: URLs) is ignored, so the
+ * login page can't be used to redirect people elsewhere or run script.
+ */
+export const matchSafeReturnPath = (returnUrl, loginReturnPaths = []) => {
+    if (!returnUrl || !loginReturnPaths.length) {
         return null;
     }
     let url;
@@ -15,23 +17,27 @@ export const toSafeReturnPath = returnUrl => {
     } catch {
         return null;
     }
-    if (url.origin !== window.location.origin || url.pathname !== AllowedReturnPath) {
+    if (url.origin !== window.location.origin) {
         return null;
     }
-    return url.pathname + url.search;
+    const match = loginReturnPaths.find(entry => entry.path === url.pathname);
+    if (!match) {
+        return null;
+    }
+    return { plugin: match.plugin, redirectPath: url.pathname + url.search, url };
 };
 
 /**
  * Where to send the user after signing in, worked out from the URL this page was loaded at:
  * - /<service>/<path> when nginx bounced them here from a protected service
- * - ?returnUrl=... when the OIDC plugin sent them here
+ * - ?returnUrl=... when an enabled plugin sent them here
  */
-export const getRedirectParams = () => {
+export const getRedirectParams = (loginReturnPaths = []) => {
     const urlParams = new URLSearchParams(window.location.search);
-    const redirectPath = toSafeReturnPath(urlParams.get('returnUrl'));
-    if (redirectPath) {
-        const clientId = new URL(redirectPath, window.location.origin).searchParams.get('client_id');
-        return { service: 'oidc', path: '/', redirectPath, label: clientId || 'the app' };
+    const matched = matchSafeReturnPath(urlParams.get('returnUrl'), loginReturnPaths);
+    if (matched) {
+        const label = getPluginUi(matched.plugin)?.getReturnLabel?.(matched.url) || 'the app';
+        return { service: matched.plugin, path: '/', redirectPath: matched.redirectPath, label };
     }
 
     const location = window.location.pathname;

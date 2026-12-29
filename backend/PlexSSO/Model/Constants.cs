@@ -13,7 +13,16 @@ namespace PlexSSO.Model
         public const string FourOhThreePath = "/sso/403";
 
         public const string CookieName = "kPlexSSOKookieV2";
+        /// <summary>Only sent to this host, unlike <see cref="CookieName"/>. See SessionService.</summary>
+        public const string HostCookieName = "kPlexSSOHostKookie";
+        public const string LoginCookieName = "kPlexSSOLoginKookie";
+        public const int LoginExpireMinutes = 15;
+
+        /// <summary>How long a sign-in lasts without use, and in total. The longer ones are for "remember me".</summary>
         public const int CookieExpireDays = 1;
+        public const int SessionMaxDays = 7;
+        public const int RememberedCookieExpireDays = 30;
+        public const int RememberedSessionMaxDays = 90;
         public const int RedirectCookieExpireDays = 1;
         public const int KeyLifeSpanDays = 500;
         public const int AccessTierRevalidationMinutes = 60;
@@ -32,6 +41,8 @@ namespace PlexSSO.Model
         public const string DisplayNameClaim = "DisplayName";
         public const string EmailClaim = "Email";
         public const string ThumbnailClaim = "Thumbnail";
+        public const string SessionIdClaim = "SessionId";
+        public const string SessionExpiresAtClaim = "SessionExpiresAt";
         public const string SsoServiceHeader = "X-PlexSSO-For";
         public const string SsoOrigionalUriHeader = "X-PlexSSO-Original-URI";
         public const string UpstreamProtocolHeader = "X-Upstream-Protocol";
