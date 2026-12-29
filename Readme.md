@@ -9,7 +9,7 @@ This is designed to sit in front of various services and replace their authentic
 - Bazarr
 - Deluge
 - Jackett
-- Jellyfin (via [jellyfin-plugin-sso](https://github.com/9p4/jellyfin-plugin-sso) and the built-in OIDC plugin)
+- Jellyfin (via [jellyfin-plugin-sso](https://github.com/9p4/jellyfin-plugin-sso) and the built-in OIDC plugin: see the [setup guide](docs/jellyfin.md))
 - Jellyseerr
 - Lidarr
 - NzbHydra (v1 and v2)

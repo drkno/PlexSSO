@@ -335,6 +335,7 @@ public class OidcServiceTest
     [TestCase("openid email", false, true)]
     [TestCase("openid profile", true, false)]
     [TestCase("openid Profile emails", false, false)]
+    [TestCase("openid roles", false, false)]
     public void Tokens_OnlyIncludeWhatWasAskedFor(string? scope, bool profile, bool email)
     {
         AddClient("jellyfin");
@@ -349,6 +350,7 @@ public class OidcServiceTest
         {
             var claims = new JwtSecurityTokenHandler().ReadJwtToken(token).Claims.Select(c => c.Type).ToArray();
             Assert.That(claims, Is.SupersetOf(new[] { "sub", "sid", "nonce" }));
+            Assert.That(claims.Contains("roles"), Is.EqualTo(profile || scope == "openid roles"));
             foreach (var claim in new[] { "preferred_username", "name", "picture", Constants.AccessTierClaim })
             {
                 Assert.That(claims.Contains(claim), Is.EqualTo(profile), claim);
@@ -358,6 +360,22 @@ public class OidcServiceTest
                 Assert.That(claims.Contains(claim), Is.EqualTo(email), claim);
             }
         }
+    }
+
+    [TestCase(AccessTier.Owner, "[\"Owner\",\"HomeUser\",\"NormalUser\"]")]
+    [TestCase(AccessTier.HomeUser, "[\"HomeUser\",\"NormalUser\"]")]
+    [TestCase(AccessTier.NormalUser, "[\"NormalUser\"]")]
+    [TestCase(AccessTier.NoAccess, "[]")]
+    [TestCase(AccessTier.Failure, "[]")]
+    [TestCase((AccessTier)3, "[]")]
+    public void Roles_AreAListOfTheTierAndThoseBelowIt(AccessTier tier, string expected)
+    {
+        AddClient("jellyfin");
+        _identity.AccessTier = tier;
+
+        var payload = SignIn(CreateService(), "jellyfin").Payload.SerializeToJson();
+
+        Assert.That(payload, Does.Contain($"\"roles\":{expected}"));
     }
 
     [Test]
@@ -375,7 +393,7 @@ public class OidcServiceTest
 
         var values = string.Join('\n', radarr.Claims.Select(c => c.Value));
         Assert.That(values, Does.Not.Contain("victim").IgnoreCase);
-        Assert.That(radarr.Claims.Any(c => c.Type is "email" or "picture" or Constants.AccessTierClaim), Is.False);
+        Assert.That(radarr.Claims.Any(c => c.Type is "email" or "picture" or "roles" or Constants.AccessTierClaim), Is.False);
     }
 
     [TestCase("")]

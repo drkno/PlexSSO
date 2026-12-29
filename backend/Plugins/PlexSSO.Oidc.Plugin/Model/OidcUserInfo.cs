@@ -20,4 +20,7 @@ public class OidcUserInfo
     [JsonPropertyName("picture")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Thumbnail Picture { get; set; }
+    [JsonPropertyName("roles")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[] Roles { get; set; }
 }

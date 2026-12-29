@@ -53,7 +53,7 @@ public class OidcController(
             EndSessionEndpoint = $"{issuer}/oidc/logout",
             BackchannelLogoutSupported = true,
             BackchannelLogoutSessionSupported = true,
-            ScopesSupported = ["openid", "profile", "email"],
+            ScopesSupported = ["openid", "profile", "email", OidcService.RolesClaim],
             ResponseTypesSupported = ["code"],
             GrantTypesSupported = ["authorization_code"],
             SubjectTypesSupported = ["public"],
@@ -290,6 +290,7 @@ public class OidcController(
             };
         }
 
+        var roles = token.Claims.Where(c => c.Type == OidcService.RolesClaim).Select(c => c.Value).ToArray();
         // Only ever repeat what is in the token: for a client with a shared identity it isn't the real user
         return new OidcUserInfo
         {
@@ -298,7 +299,8 @@ public class OidcController(
             PreferredUsername = Wrap(Jwt(JwtRegisteredClaimNames.PreferredUsername), v => new Username(v)),
             Email = Wrap(Jwt(JwtRegisteredClaimNames.Email), v => new Email(v)),
             EmailVerified = bool.TryParse(Jwt(JwtRegisteredClaimNames.EmailVerified), out var verified) ? verified : null,
-            Picture = Wrap(Jwt(JwtRegisteredClaimNames.Picture), v => new Thumbnail(v))
+            Picture = Wrap(Jwt(JwtRegisteredClaimNames.Picture), v => new Thumbnail(v)),
+            Roles = roles.Length > 0 ? roles : null
         };
     }
 

@@ -7,13 +7,16 @@ using System.Linq;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using PlexSSO.Model;
 using PlexSSO.Model.Internal;
+using PlexSSO.Model.Types;
 using PlexSSO.Oidc.Plugin.Model;
 using PlexSSO.Service.Config;
+using JsonClaimValueTypes = Microsoft.IdentityModel.JsonWebTokens.JsonClaimValueTypes;
 using JwtRegisteredClaimNames = Microsoft.IdentityModel.JsonWebTokens.JwtRegisteredClaimNames;
 
 namespace PlexSSO.Oidc.Plugin.Service;
@@ -23,6 +26,7 @@ public class OidcService : IOidcService
     public const string IdTokenType = "JWT";
     public const string AccessTokenType = "at+jwt";
     public const string LogoutTokenType = "logout+jwt";
+    public const string RolesClaim = "roles";
     private const string BackchannelLogoutEvent = "http://schemas.openid.net/event/backchannel-logout";
 
     private readonly OidcConfig _config;
@@ -341,6 +345,22 @@ public class OidcService : IOidcService
         return string.IsNullOrWhiteSpace(identity.DisplayName?.Value) ? identity.Username.Value : identity.DisplayName.Value;
     }
 
+    /// <summary>
+    /// The user's access tier and all those below it, so that a client can name the lowest one it lets in, like
+    /// minimumAccessTier does.
+    /// </summary>
+    private static string[] GetRoles(AccessTier tier)
+    {
+        // Clients make people administrators based on this, so anything unexpected gets nothing
+        return tier switch
+        {
+            AccessTier.Owner => [nameof(AccessTier.Owner), nameof(AccessTier.HomeUser), nameof(AccessTier.NormalUser)],
+            AccessTier.HomeUser => [nameof(AccessTier.HomeUser), nameof(AccessTier.NormalUser)],
+            AccessTier.NormalUser => [nameof(AccessTier.NormalUser)],
+            _ => []
+        };
+    }
+
     private OidcClient FindClient(string clientId)
     {
         return _config.Clients?.FirstOrDefault(client =>
@@ -479,6 +499,11 @@ public class OidcService : IOidcService
             claims.Add(new Claim(JwtRegisteredClaimNames.Email, item.Identity.Email.Value));
             claims.Add(new Claim(JwtRegisteredClaimNames.EmailVerified,
                 item.Identity.EmailVerified ? "true" : "false", ClaimValueTypes.Boolean));
+        }
+        if (sharedSubject == null && (includeProfile || IncludesScope(item.Scope, RolesClaim)))
+        {
+            // Always a list, even of one, as that is what clients expect
+            claims.Add(new Claim(RolesClaim, JsonSerializer.Serialize(GetRoles(item.Identity.AccessTier)), JsonClaimValueTypes.JsonArray));
         }
         if (sharedSubject == null && includeProfile)
         {

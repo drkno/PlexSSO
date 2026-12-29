@@ -7,7 +7,7 @@
 Its configuration lives in `oidc.config.json` inside your PlexSSO config directory (created
 automatically on first run, alongside the main `config.json`).
 
-For Radarr and Sonarr, see the [setup guide](radarr-sonarr.md).
+There are setup guides for [Jellyfin](jellyfin.md), and for [Radarr and Sonarr](radarr-sonarr.md).
 
 ## Client registry (`clients`)
 
@@ -67,8 +67,12 @@ ID/access tokens contain the standard OIDC claims (`sub`, `preferred_username`, 
 `email_verified`, `picture`, `sid`, `nonce`) plus PlexSSO's `AccessTier`. `email_verified` is only
 `true` if Plex reports the address as confirmed. The user's Plex access token is **never** included.
 Only what the client asks for is included: `email` and `email_verified` need the `email` scope, and `preferred_username`,
-`name`, `picture` and `AccessTier` need `profile`. Clients that send no `scope` at all get everything.
+`name`, `picture`, `roles` and `AccessTier` need `profile` (`roles` can also be requested by itself). Clients that send no `scope` at all get everything.
 Only the access token is accepted at `/oidc/userinfo`, not the ID token.
+
+`roles` is for clients that decide permissions from a list. It has the user's access to your Plex server and every lower level:
+`["Owner", "HomeUser", "NormalUser"]` for the owner, `["HomeUser", "NormalUser"]` for your Plex Home, and `["NormalUser"]` for
+people you share with. So a client can give administrators `Owner`, and let in everyone with `NormalUser`.
 
 Earlier versions also included `Username`, `DisplayName`, `Email`, `Thumbnail` and `nameid`. If a client
 is set up to read one of those, change it to `preferred_username`, `name`, `email`, `picture` or `sub`.
