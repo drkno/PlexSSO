@@ -118,7 +118,14 @@ public class OidcService : IOidcService
 
     public JsonWebKeySet GetJsonWebPublicKeySet()
     {
-        var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(_signingKey);
+        // Export ONLY public parameters (n, e): passing _signingKey directly leaks the private RSA key (d, p, q, ...)
+        var publicKey = new RsaSecurityKey(_signingKey.Rsa.ExportParameters(includePrivateParameters: false))
+        {
+            KeyId = _signingKey.KeyId
+        };
+        var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(publicKey);
+        jwk.Use = JsonWebKeyUseNames.Sig;
+        jwk.Alg = SecurityAlgorithms.RsaSha256;
         return new JsonWebKeySet { Keys = { jwk } };
     }
 

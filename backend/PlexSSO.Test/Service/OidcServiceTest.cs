@@ -50,6 +50,32 @@ public class OidcServiceTest
     // --- Client registry: exact-match only, closed by default -------------------------------
 
     [Test]
+    public void GetJsonWebPublicKeySet_ExposesOnlyPublicParameters_AndNeverPrivateKey()
+    {
+        var service = CreateService();
+        var jwks = service.GetJsonWebPublicKeySet();
+
+        Assert.That(jwks.Keys, Has.Count.EqualTo(1));
+        var jwk = jwks.Keys[0];
+        Assert.That(jwk.Kty, Is.EqualTo("RSA"));
+        Assert.That(jwk.N, Is.Not.Null.And.Not.Empty);
+        Assert.That(jwk.E, Is.Not.Null.And.Not.Empty);
+        Assert.That(jwk.HasPrivateKey, Is.False);
+        Assert.That(jwk.D, Is.Null);
+        Assert.That(jwk.P, Is.Null);
+        Assert.That(jwk.Q, Is.Null);
+        Assert.That(jwk.DP, Is.Null);
+        Assert.That(jwk.DQ, Is.Null);
+        Assert.That(jwk.QI, Is.Null);
+
+        var serialized = System.Text.Json.JsonSerializer.Serialize(jwks);
+        foreach (var privateParam in new[] { "\"d\":", "\"p\":", "\"q\":", "\"dp\":", "\"dq\":", "\"qi\":" })
+        {
+            Assert.That(serialized, Does.Not.Contain(privateParam), privateParam);
+        }
+    }
+
+    [Test]
     public void IsRedirectUriAllowed_EmptyRegistry_RejectsEverything()
     {
         var service = CreateService();
