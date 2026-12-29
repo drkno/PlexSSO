@@ -72,7 +72,8 @@ Only the access token is accepted at `/oidc/userinfo`, not the ID token.
 
 Earlier versions also included `Username`, `DisplayName`, `Email`, `Thumbnail` and `nameid`. If a client
 is set up to read one of those, change it to `preferred_username`, `name`, `email`, `picture` or `sub`.
- Bearer tokens presented to
+
+Bearer tokens presented to
 `/oidc/userinfo` must have been issued to a known client (`aud`), and to the configured `issuer`
 when one is set.
 
@@ -109,7 +110,7 @@ logout, set `backchannelLogoutUri` and PlexSSO ends a user's sessions there when
 
 If the client can't be reached, PlexSSO keeps trying for a week.
 
-A PlexSSO sign-in lasts a day without use, which is often shorter than a client's own. If someone signs out of a client
+A PlexSSO sign-in lasts a day without use (30 with "remember me"), which can be shorter than a client's own. If someone signs out of a client
 after it has expired, only that client's session ends. To end the rest, sign in to PlexSSO and sign out there.
 
 To check on users who don't come back, PlexSSO stores their Plex token with the session, in `oidc.sessions` in the config
@@ -131,7 +132,7 @@ whole:
 
 When enabled, any `redirect_uri` whose host exactly matches, or is a subdomain of, PlexSSO's main
 `cookieDomain` setting (see the root `config.json`, e.g. `.example.com`) is allowed, **even if it
-is not listed in `clients`**. `clients` entries are still honoured and are still checked first.
+is not listed in `clients`**, as long as it starts with `https://`. `clients` entries are still honoured and are still checked first.
 
 > **⚠️ Warning — read before enabling.**
 > This trusts **every application and every subdomain reachable under `cookieDomain`** to receive
@@ -152,7 +153,7 @@ is not listed in `clients`**. `clients` entries are still honoured and are still
 |----------|-------------|
 | `enabled` | Master on/off switch for the plugin's endpoints. Defaults to `true`. See also [Disabling plugins](../Readme.md#disabling-plugins) to prevent the plugin's routes from being registered at all. |
 | `accessTokenLifetimeSeconds` | Lifetime of issued access/ID tokens, in seconds. Default `3600`. |
-| `authorizationCodeLifetimeSeconds` | Lifetime of an authorization code before it expires (and before it is evicted from memory). Default `600`. |
+| `authorizationCodeLifetimeSeconds` | Lifetime of an authorization code before it expires (and before it is evicted from memory). Default `60`. Earlier versions saved `600` in `oidc.config.json`: change it there. |
 | `clientSessionLifetimeDays` | How long a session can last at a client with a `backchannelLogoutUri` before the user must sign in again. Default `30`. |
 | `issuer` | Optional. The public URL of PlexSSO (e.g. `https://login.example.com`). When set it is used for the `iss` claim and discovery document instead of the request's `Host` header, and is enforced on bearer tokens. Recommended. |
 | `requirePkce` | When `true`, every `/oidc/authorize` request must include an S256 `code_challenge`. Default `false`; a `code_challenge` that is sent is always enforced. |

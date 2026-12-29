@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
 using PlexSSO.Service.Config;
@@ -15,6 +16,7 @@ using PlexSSO.Controllers;
 using PlexSSO.Model.Types;
 using PlexSSO.Oidc.Plugin.Model;
 using PlexSSO.Oidc.Plugin.Service;
+using PlexSSO.Service;
 using PlexSSO.Service.Auth;
 using PlexSSO.Service.PlexClient;
 
@@ -33,8 +35,13 @@ public class OidcController(
     private OidcConfig Config => configurationService.GetPluginConfig<OidcConfig>(OidcConstants.PluginName);
 
     [HttpGet("/.well-known/openid-configuration")]
-    public OidcWellKnown GetConfiguration()
+    public ActionResult<OidcWellKnown> GetConfiguration()
     {
+        if (!Config.Enabled)
+        {
+            return NotFound();
+        }
+
         var issuer = GetIssuer();
         return new OidcWellKnown
         {
@@ -57,9 +64,9 @@ public class OidcController(
     }
 
     [HttpGet("/oidc/jwks")]
-    public JsonWebKeySet GetJwks()
+    public ActionResult<JsonWebKeySet> GetJwks()
     {
-        return oidcService.GetJsonWebPublicKeySet();
+        return Config.Enabled ? oidcService.GetJsonWebPublicKeySet() : NotFound();
     }
 
     [HttpGet("/oidc/authorize")]
@@ -136,6 +143,7 @@ public class OidcController(
     }
 
     [HttpPost("/oidc/token")]
+    [EnableRateLimiting(RateLimits.Token)]
     public IActionResult Token(
         [FromForm(Name = "grant_type")] string grantType,
         [FromForm(Name = "code")] string code,
@@ -180,8 +188,8 @@ public class OidcController(
     }
 
     /// <summary>
-    /// The end_session_endpoint. Signing out has to happen on the sign-out page, as only it can clear the "remember me"
-    /// token held by the browser, and it asks the user first when the request can't be trusted.
+    /// The end_session_endpoint. Signing out has to happen on the sign-out page, as it asks the user first when the
+    /// request can't be trusted.
     /// </summary>
     [HttpGet("/oidc/logout")]
     public IActionResult Logout()

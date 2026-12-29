@@ -22,7 +22,7 @@ const LoginPage = ({ onSignedIn }) => {
     const [failed, setFailed] = useState(false);
     const [user, setUser] = useState(null);
     const [authUrl, setAuthUrl] = useState(null);
-    const [remember, setRemember] = useState(() => !!localStorage.getItem('plex_token'));
+    const [remember, setRemember] = useState(false);
 
     const service = target?.service || '';
     const path = target?.path || '/';
@@ -76,10 +76,8 @@ const LoginPage = ({ onSignedIn }) => {
     };
 
     const checkAgain = async () => {
-        setPhase('loading');
-        const token = localStorage.getItem('plex_token');
         // Signing in again re-reads the user's access from Plex
-        apply(await PlexOAuth.login(!!token, service, path, token));
+        await signIn();
     };
 
     const muted = ['blocked', 'error'].includes(phase) || (phase === 'signedIn' && user?.tier === 'NoAccess');

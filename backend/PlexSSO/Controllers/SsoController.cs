@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using PlexSSO.Model;
@@ -30,8 +31,8 @@ namespace PlexSSO.Controllers
 
             if (Identity.IsAuthenticated)
             {
-                var successUser = Response.Headers.TryAdd(Constants.SsoResponseUserHeader, Identity.Username.ToString());
-                var successEmail = Response.Headers.TryAdd(Constants.SsoResponseEmailHeader, Identity.Email.ToString());
+                var successUser = Response.Headers.TryAdd(Constants.SsoResponseUserHeader, ToHeader(Identity.Username.Value));
+                var successEmail = Response.Headers.TryAdd(Constants.SsoResponseEmailHeader, ToHeader(Identity.Email.Value));
 
                 if (!successUser || !successEmail)
                 {
@@ -40,5 +41,8 @@ namespace PlexSSO.Controllers
             }
             return response;
         }
+
+        // Other than these, any character is allowed: see ResponseHeaderEncodingSelector in ProgramHost
+        private static string ToHeader(string value) => string.Concat(value.Where(c => !char.IsControl(c)));
     }
 }

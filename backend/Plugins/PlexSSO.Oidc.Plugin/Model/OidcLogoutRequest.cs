@@ -10,8 +10,7 @@ public class OidcLogoutRequest
     public bool Confirmed { get; set; }
 
     /// <summary>
-    /// True if the ID token is genuine but nobody is signed in here, so whose browser this is can't be checked. The page
-    /// should still ask if the browser remembers a Plex sign-in, as signing out would forget it.
+    /// True if the ID token is genuine but nobody is signed in here, so there is nothing to ask about.
     /// </summary>
     [JsonPropertyName("nobodySignedIn")]
     public bool NobodySignedIn { get; set; }

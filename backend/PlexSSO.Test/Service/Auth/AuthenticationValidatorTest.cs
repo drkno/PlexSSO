@@ -56,7 +56,7 @@ public class AuthenticationValidatorTest
     [TestCase("/admin", "/admin/dashboard", true)]
     [TestCase("/admin", "/admin-dashboard", false)]
     [TestCase("/admin", "/user/admin", false)]
-    [TestCase("/admin/", "/admin", false)]
+    [TestCase("/admin/", "/admin", true)]
     [TestCase("/admin/", "/admin/dashboard", true)]
     // Encoded / non-normalized forms the upstream service would still route to /admin
     [TestCase("/admin", "/%61dmin", true)]
@@ -410,6 +410,64 @@ public class AuthenticationValidatorTest
                 message: Constants.DefaultAuthorizedMessage
             ));
         }
+    }
+
+    [TestCase("/", true)]
+    [TestCase("/admin", false)]
+    public void Validate_WithoutAnOriginalUri_StillAppliesRulesForEverything(string rulePath, bool blocked)
+    {
+        _config!.AccessControls["status"][0].Path = rulePath;
+        var identity = new Identity(new List<Claim>()) { IsAuthenticated = true, AccessTier = AccessTier.NormalUser };
+
+        var result = CreateValidator().ValidateAuthenticationStatus(identity, new ServiceName("status"), null!);
+
+        Assert.That(result.AccessBlocked, Is.EqualTo(blocked));
+    }
+
+    [Test]
+    public void Validate_RuleWithoutAValidTier_BlocksEveryoneButExemptUsers(
+        [Values(null, AccessTier.Failure)] AccessTier? tier, [Values] PlexSsoConfig.ControlType controlType)
+    {
+        _config!.AccessControls["status"][0].MinimumAccessTier = tier;
+        _config!.AccessControls["status"][0].ControlType = controlType;
+        _config!.AccessControls["status"][0].Exempt = [new Username("alice")];
+        bool IsBlocked(string username) => CreateValidator().ValidateAuthenticationStatus(
+            new Identity(new List<Claim>()) { IsAuthenticated = true, AccessTier = AccessTier.Owner, Username = new Username(username) },
+            new ServiceName("status"), new ServiceUri("/")).AccessBlocked;
+
+        Assert.That(IsBlocked("bob"), Is.True);
+        Assert.That(IsBlocked("alice"), Is.False);
+    }
+
+    // A username can be given up and taken by someone else, an account ID can't
+    [TestCase("uuid:account-1", "renamed", "account-1", false)]
+    [TestCase("uuid:account-1", "uuid:account-1", "account-2", true)]
+    [TestCase("account-1", "renamed", "account-1", true)]
+    [TestCase("uuid:", "alice", "account-1", true)]
+    [TestCase("alice", "alice", "account-1", false)]
+    public void Validate_Exemptions_MatchUsernameOrAccountId(string exemption, string username, string userId, bool blocked)
+    {
+        _config!.AccessControls["status"][0].Exempt = [new Username(exemption)];
+        var identity = new Identity(new List<Claim>())
+        {
+            IsAuthenticated = true, AccessTier = AccessTier.NormalUser,
+            Username = new Username(username), UserIdentifier = new UserIdentifier(userId)
+        };
+
+        var result = CreateValidator().ValidateAuthenticationStatus(identity, new ServiceName("status"), new ServiceUri("/"));
+
+        Assert.That(result.AccessBlocked, Is.EqualTo(blocked));
+    }
+
+    [Test]
+    public void Validate_NullExemptList_IsTreatedAsEmpty()
+    {
+        _config!.AccessControls["status"][0].Exempt = null!;
+        var identity = new Identity(new List<Claim>()) { IsAuthenticated = true, AccessTier = AccessTier.Owner };
+
+        Assert.That(CreateValidator().ValidateAuthenticationStatus(identity, new ServiceName("status"), new ServiceUri("/"))
+            .AccessBlocked, Is.False);
+        Assert.That(_config.ToString(), Is.Not.Empty);
     }
 
     private AuthenticationValidator CreateValidator()

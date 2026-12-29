@@ -83,6 +83,7 @@ public class OidcSessionMonitor(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        store.SurplusEnded += Wake;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
@@ -115,6 +116,8 @@ public class OidcSessionMonitor(
             {
                 if (await ShouldEnd(session).WaitAsync(AccessCheckTimeout, cancellationToken))
                 {
+                    // Including one they could still start with a code from just before
+                    oidcService.RevokeAuthorizationCodes(session.UserIdentifier, session.ClientId);
                     store.End(s => s.SessionId == session.SessionId);
                 }
             }

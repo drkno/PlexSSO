@@ -334,4 +334,14 @@ public class OidcControllerTest
         Assert.That(result.Value?.Email?.Value, Is.EqualTo(allowed ? "victim@example.invalid" : null));
         Assert.That(result.Result, allowed ? Is.Null : Is.InstanceOf<UnauthorizedResult>());
     }
+
+    [Test]
+    public void Disabled_IsNotAdvertised()
+    {
+        _oidcConfig.Enabled = false;
+        var controller = CreateController(authenticated: false);
+
+        Assert.That(controller.GetConfiguration().Result, Is.InstanceOf<NotFoundResult>());
+        Assert.That(controller.GetJwks().Result, Is.InstanceOf<NotFoundResult>());
+    }
 }

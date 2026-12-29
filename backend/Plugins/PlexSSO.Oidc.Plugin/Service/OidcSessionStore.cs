@@ -48,11 +48,14 @@ public class OidcSessionStore : IOidcSessionStore
         }
     }
 
+    public event Action SurplusEnded;
+
     public void Add(OidcSession session)
     {
+        HashSet<string> surplus;
         lock (_lock)
         {
-            var surplus = _sessions
+            surplus = _sessions
                 .Where(s => s.EndedAt == null && s.ClientId == session.ClientId && s.UserIdentifier == session.UserIdentifier)
                 .OrderByDescending(s => s.CreatedAt)
                 .Skip(MaxSessionsPerUserAndClient - 1)
@@ -73,6 +76,10 @@ public class OidcSessionStore : IOidcSessionStore
                 .Select(s => surplus.Contains(s.SessionId) ? AsEnded(s) : s)
                 .Append(session)
                 .ToList());
+        }
+        if (surplus.Count > 0)
+        {
+            SurplusEnded?.Invoke();
         }
     }
 

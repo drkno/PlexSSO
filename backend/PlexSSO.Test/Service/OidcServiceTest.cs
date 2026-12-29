@@ -132,6 +132,7 @@ public class OidcServiceTest
         var service = CreateService();
 
         Assert.That(service.IsRedirectUriAllowed("anything", "https://jellyfin.example.com/cb"), Is.True);
+        Assert.That(service.IsRedirectUriAllowed("anything", "http://jellyfin.example.com/cb"), Is.False);
     }
 
     [Test]
@@ -509,7 +510,6 @@ public class OidcServiceTest
         var (before, others) = (Code(_identity), Code(other));
 
         service.RevokeAuthorizationCodes("victim-uuid-0001");
-        System.Threading.Thread.Sleep(20);
         var after = Code(_identity);
 
         Assert.That(service.ExchangeCodeForToken("i", before, "radarr", RadarrCallback), Is.Null);
@@ -543,5 +543,21 @@ public class OidcServiceTest
 
         Assert.That(service.ExchangeCodeForToken("i", code, "radarr", RadarrCallback), Is.Null);
         store.Received(1).Remove(Arg.Any<string>());
+    }
+
+    [Test]
+    public void RevokeAuthorizationCodes_ForOneClient_LeavesTheOthers()
+    {
+        AddClient("radarr");
+        AddClient("jellyfin");
+        var service = CreateService();
+        var radarr = service.CreateAuthorizationCode(_identity, "radarr", RadarrCallback, "n");
+        var other = _oidcConfig.Clients.Find(c => c.ClientId == "jellyfin")!.RedirectUris[0];
+        var jellyfin = service.CreateAuthorizationCode(_identity, "jellyfin", other, "n");
+
+        service.RevokeAuthorizationCodes("victim-uuid-0001", "radarr");
+
+        Assert.That(service.ExchangeCodeForToken("i", radarr, "radarr", RadarrCallback), Is.Null);
+        Assert.That(service.ExchangeCodeForToken("i", jellyfin, "jellyfin", other), Is.Not.Null);
     }
 }

@@ -10,11 +10,11 @@ const TwoFactor = ({ draft, update }) => (
                 checked={draft.requireTwoFactorAuthentication}
                 onChange={requireTwoFactorAuthentication => update({ requireTwoFactorAuthentication })} />
         </Card>
-        <Card title="Exceptions" description="These Plex usernames can sign in without two-factor authentication.">
+        <Card title="Exceptions" description="These people can sign in without two-factor authentication. Add their Plex username or, as usernames can change hands, uuid: and their account ID.">
             <TagInput
                 label="Usernames exempt from two-factor"
                 values={draft.twoFactorExempt || []}
-                placeholder="Add a Plex username"
+                placeholder="Username or uuid:…"
                 onChange={twoFactorExempt => update({ twoFactorExempt })} />
         </Card>
         <Card title="Message">

@@ -31,12 +31,14 @@ and more. Unlike other SSO providers such as [Organizr](https://github.com/cause
 ## Installation
 
 1. Install `docker` and `nginx`. It is recommended that `nginx` is installed via a docker container.
-2. Start this service in docker. This can be done with a command like `docker run -p 4200:4200/tcp --name plexsso -ti drkno/plexsso:latest -s 0123456789abcdef0123456789abcdef01234567`. See below for possible arguments and how to find their values.
+2. Start this service in docker. This can be done with a command like `docker run -p 127.0.0.1:4200:4200/tcp -v ./config:/config --name plexsso -ti drkno/plexsso:latest -s 0123456789abcdef0123456789abcdef01234567`. PlexSSO itself only speaks plain HTTP, so don't expose the port beyond your reverse proxy: if that runs in another container, leave out `-p` and put both on the same Docker network. See below for possible arguments and how to find their values.
 3. Configure nginx to serve both `PlexSSO` and the upstream service(s). Every upstream service should have `auth_request` specified in it's configuration pointing to port `4200` of the SSO container. See the `/examples/nginx` directory in this repository for examples.
 
 This service can also be started via [`docker-compose`](./examples/docker-compose.yaml).
 
 See the examples/kubernetes folder for details on setting this up under kubernetes.
+
+The container runs PlexSSO as user and group `1654`, not as root. Set the `PUID` and `PGID` environment variables to change that. When it starts, it changes the owner of PlexSSO's own files in `/config` to that user. If you use `plexPreferencesFile`, the user must be able to read that file.
 
 ## Configuration File
 
@@ -73,11 +75,14 @@ By default PlexSSO is configurable using a configuration stored in the `config.j
 |-----------------------|-------------|
 | `serverIdentifier`    | Your plex server identifier. See the "Retrieving Plex Server Identifier" section below. |
 | `plexPreferencesFile` | The path to your Plex `Preferences.xml` file, used to extract your Plex server identifier. This argument is relative to docker, so a volume must be configured in order to use this option. Additionally, it is mutually exclusive to `serverIdentifier` as it serves the same purpose. |
+| `ownerIdentifier` | Recommended, especially with the admin panel. The ID of the server owner's Plex account: nobody else ever gets `Owner` access, whatever plex.tv reports. After that account next signs in, access also needs the server to have been shared by it, not by someone else using the same server identifier. To find it, sign in to PlexSSO as the owner, then open `/api/v2/user` and copy `userIdentifier`. |
+| `ownerAccountId` | Filled in when the `ownerIdentifier` account signs in, for the check above. Remove it if you change `ownerIdentifier`. |
+| `plexClientIdentifier` | Generated on first run: how this installation identifies itself to plex.tv. Don't share one between installations. |
 | `cookieDomain` | The domain to use for the authentication cookie. If all of your services are on subdomains `*.example.com` and your SSO is at `login.example.com` then this should be set to `.example.com`. See [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies) for more information. |
 | `disabledPlugins` | An array of plugin names (e.g. `["oidc"]`) that should not be loaded, even if their `*.Plugin.dll` is present in the plugin directory. See [Disabling Plugins](#disabling-plugins) below. |
 | `accessControls` | **`X-PlexSSO-For` must be set by your reverse proxy, never taken from the client**, or clients can choose which rules apply to them. A section for defining rules about which users are allowed to access which services. The default rule is that all users with access to your Plex server have access to all services. This section takes the form of a map/dictionary, with the service names being the key (as passed from `nginx`/other reverse proxy via the `X-PlexSSO-For` header) to list/array of rules. Names are matched case-insensitively. For Ombi, Overseerr, Tautulli and Deluge, use either the service's subdomain or `ombi`, `overseerr`, `tautulli` or `deluge` as the name: PlexSSO only checks rules under those names before signing a user in to the service. |
 | `requireTwoFactorAuthentication` | Optional, defaults to `false`. When `true`, users must have two-factor authentication enabled on their Plex account to log in. This is re-checked hourly along with the user's server access, so a user who later disables 2FA is signed out. If plex.tv cannot report a user's 2FA status, logins are refused but existing sessions are kept. |
-| `twoFactorExempt` | Optional array of Plex usernames allowed to log in without two-factor authentication when `requireTwoFactorAuthentication` is enabled. |
+| `twoFactorExempt` | Optional array of Plex users allowed to log in without two-factor authentication when `requireTwoFactorAuthentication` is enabled. Same format as [`exempt`](#access-control-service-rules). |
 | `twoFactorRequiredMessage` | Optional message shown to users blocked because they do not have two-factor authentication enabled. |
 | `defaultAccessDeniedMessage` | The default message to show when an request is blocked but not by a rule. |
 | `adminPanelEnabled` | Optional, defaults to `false`. Enables the [admin panel](#admin-panel) for the Plex server owner. |
@@ -87,10 +92,10 @@ By default PlexSSO is configurable using a configuration stored in the `config.j
 
 | Property              | Description |
 |-----------------------|-------------|
-| `path` | URL path within the affected service that this affects. Requires `X-PlexSSO-Original-URI` to be set by `nginx`/your reverse proxy on the `auth_request` sub-request (see `examples/nginx/sso_common.conf`); if your proxy does not set it, clients can supply their own value. The path is percent-decoded and normalized (`//`, `.`/`..` segments, `;` parameters) before matching. |
-| `minimumAccessTier` | Access tier that is required at minimum for this rule. If `controlType` is `Block`, then users with access levels less than this will be blocked, and >= will be allowed. If `controlType` is `Allow` the reverse applies. Possible values are `Owner`, `HomeUser`, `NormalUser` and `NoAccess`. |
+| `path` | URL path within the affected service that this affects. Requires `X-PlexSSO-Original-URI` to be set by `nginx`/your reverse proxy on the `auth_request` sub-request (see `examples/nginx/sso_common.conf`); if your proxy does not set it, only rules for `/` work, and clients can supply their own value. Rules cover the path and everything below it. Services differ in how they read unusual paths (encoded characters, `..`, `;`, `\\`), so a rule applies if any likely reading of the path matches it. |
+| `minimumAccessTier` | Access tier that is required at minimum for this rule. If `controlType` is `Block`, then users with access levels less than this will be blocked, and >= will be allowed. If `controlType` is `Allow` the reverse applies. Possible values are `Owner`, `HomeUser`, `NormalUser` and `NoAccess`. If this is `null`, the rule blocks everyone who isn't exempt. |
 | `controlType` | `Allow` or `Block`, changes the behaviour of `minimumAccessTier`. |
-| `exempt` | Usernames of users which should have the decision made by `minimumAccessTier` reversed. |
+| `exempt` | Users which should have the decision made by `minimumAccessTier` reversed: either a Plex username, or `uuid:` followed by the ID of their Plex account. Prefer IDs: usernames can be changed, after which someone else can take the old one. They can see their ID at `/api/v2/user` (`userIdentifier`) once signed in. |
 | `blockMessage` | A custom message to deliver when access is denied due to this rule. Supports HTML. |
 | `ombiPublicHostname` | The public facing hostname of Ombi (if present), must be reachable from PlexSSO. Will authenticate the user with Ombi using Ombi's native authentication allowing them to use their own account with the SSO. |
 | `tautulliPublicHostname` | The public facing hostname of Tautulli/PlexPy (if present), must be reachable from PlexSSO. Will authenticate the user with Tautulli using Tautulli's native authentication allowing them to use their own account with the SSO. |
@@ -100,11 +105,22 @@ By default PlexSSO is configurable using a configuration stored in the `config.j
 
 The admin panel is **off by default**. To use it, set `"adminPanelEnabled": true` in `config.json` and restart. It lets whoever holds the server owner's Plex account change PlexSSO's configuration, so only turn it on if that account is well protected.
 
-When enabled, the server owner can change most of `config.json` and the plugin config files at runtime from `/sso/admin`: messages, access rules, two-factor settings, the Plex server identifier, integrations (Ombi, Overseerr, Tautulli, Deluge), OIDC clients and which plugins load. Only users whose Plex access tier is `Owner` can open it or use its API (`/api/v2/admin/...`), and by default they must also have two-factor authentication enabled on their Plex account (set `"adminPanelRequireTwoFactor": false` to allow it without). Neither of these two settings, nor `plexPreferencesFile` (a path on the host), can be changed from the panel.
+When enabled, the server owner can change most of `config.json` and the plugin config files at runtime from `/sso/admin`: messages, access rules, two-factor settings, the Plex server identifier, integrations (Ombi, Overseerr, Tautulli, Deluge), OIDC clients and which plugins load. Only users whose Plex access tier is `Owner` can open it or use its API (`/api/v2/admin/...`), and by default they must also have two-factor authentication enabled on their Plex account (set `"adminPanelRequireTwoFactor": false` to allow it without). Set [`ownerIdentifier`](#configuration-file) as well, so access doesn't depend only on what plex.tv reports. The panel only works in the browser you signed in with, on the address you signed in at. None of these three settings, nor `plexPreferencesFile` (a path on the host), can be changed from the panel.
 
-Changes apply immediately, except the cookie domain and enabling or disabling plugins, which take effect after a restart. Changing the Plex server identifier signs out everyone whose session was for the previous server. Settings passed on the command line are shown read-only, since they override the file on every start. Secrets (API keys, OIDC client secrets and the signing key) are never sent to the browser.
+Changes apply immediately, except the cookie domain and enabling or disabling plugins, which take effect after a restart. Changing the Plex server identifier signs out everyone whose session was for the previous server. Settings passed on the command line are shown read-only, since they override the file on every start. Changing Tautulli's address means entering its API key again. Secrets (API keys, OIDC client secrets and the signing key) are never sent to the browser.
 
 Block messages may contain basic HTML (bold, italics, lists, `http`/`https`/`mailto` links). Anything else, including scripts, styles and images, is removed before it is shown.
+
+## Sessions and Cookies
+
+A sign-in lasts a day without use and at most 7 days, or 30 and 90 days with "remember me". Signing out ends it straight away, including for any copies of the cookie. What is sent where:
+
+- **The sign-in cookie** goes to everything under `cookieDomain`, which is how nginx's `auth_request` works. Stop it at nginx, so services don't get it: [`sso_http.conf`](examples/nginx/sso_http.conf) and the other examples show how. The admin panel needs a second cookie that only PlexSSO's own address gets.
+- **Cookies for Ombi, Overseerr, Tautulli and Deluge**, which PlexSSO sets when it signs people in to them, also go to everything under `cookieDomain`: a browser doesn't let one address set a cookie for just another one. Ombi's and Deluge's can be read by scripts too, because their web pages need that. Only host services you trust under `cookieDomain`.
+
+Cookies are only sent over HTTPS if your reverse proxy tells PlexSSO that it uses HTTPS, with `X-Forwarded-Proto` or `X-Upstream-Protocol`.
+
+Sign-in attempts are limited per visitor, using the last address in `X-Forwarded-For`. That header is only used if your reverse proxy connects to PlexSSO from a private address: otherwise all visitors share the proxy's limit. Without the header there is no limit.
 
 ## Retrieving Plex Server Identifier
 

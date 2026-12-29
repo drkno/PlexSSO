@@ -78,6 +78,9 @@ export const adminErrorMessage = ({ status, data }) => {
     if (status === 403 && data?.error === 'twoFactorUnavailable') {
         return 'Plex couldn\'t confirm two-factor authentication on your account right now. Try again shortly.';
     }
+    if (status === 403 && data?.error === 'signInAgain') {
+        return 'Sign out and in again at this address to use the admin panel.';
+    }
     if (status === 403) {
         return 'Only the server owner can use the admin panel.';
     }

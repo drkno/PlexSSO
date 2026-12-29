@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,8 @@ public class AuthenticationValidator(
     ILogger<AuthenticationValidator> logger)
     : IAuthValidator
 {
+    private readonly ConcurrentDictionary<string, bool> _servicesWithoutUri = new(StringComparer.OrdinalIgnoreCase);
+
     public SsoResponse ValidateAuthenticationStatus(
         Identity identity,
         ServiceName serviceName,
@@ -34,8 +37,7 @@ public class AuthenticationValidator(
             );
         }
 
-        if (!string.IsNullOrWhiteSpace(serviceUri?.Value)
-            && TryGetFirstMatchingAccessControl(serviceName, serviceUri, identity,
+        if (TryGetFirstMatchingAccessControl(serviceName, serviceUri, identity,
                 out var matchingAccessControl))
         {
             logger.LogWarning("Blocked access to {serviceName} for user {user} by rule with path {path}",
@@ -83,43 +85,28 @@ public class AuthenticationValidator(
                                                   out AccessControl accessControl)
     {
         var controls = GetAccessControls(serviceName);
-        var normalizedPath = PathNormalizer.Normalize(serviceUri?.Value);
+        if (controls.Length == 0)
+        {
+            accessControl = null;
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(serviceUri?.Value)
+                                && _servicesWithoutUri.TryAdd(serviceName.Value, true))
+        {
+            logger.LogWarning("The reverse proxy isn't sending {header} for {serviceName}, so only rules for the path / can " +
+                              "be applied. See examples/nginx/sso_common.conf", Constants.SsoOrigionalUriHeader, serviceName);
+        }
+        var path = new PathMatcher(serviceUri?.Value);
         var matching = controls
-            .Where(control =>
-            {
-                if (control.Path == null) {
-                    return true;
-                }
-
-                if (string.IsNullOrWhiteSpace(serviceUri?.Value)) {
-                    return false;
-                }
-
-                var path = normalizedPath;
-                // Case-insensitive to prevent /Admin bypassing a match to /admin
-                if (!path.StartsWith(control.Path, System.StringComparison.OrdinalIgnoreCase)) {
-                    return false;
-                }
-                
-                if (path.Length == control.Path.Length) {
-                    return true;
-                }
-                
-                // Prevent partial segment matching: /admin vs /admin-dashboard
-                // The second of these is a deliberate off-by-one, reading the character after the path match
-                return control.Path.EndsWith("/") || path[control.Path.Length] == '/';
-            })
+            .Where(control => control != null && path.Matches(control.Path))
             .FirstOrDefault(control =>
             {
-                var block = control.ControlType == ControlType.Allow
-                    ? identity.AccessTier.HasMoreAccessThan(control.MinimumAccessTier)
-                    : identity.AccessTier.HasLessAccessThan(control.MinimumAccessTier);
-                if (control.Exempt.Contains(identity.Username))
-                {
-                    block = !block;
-                }
-
-                return block;
+                // A tier that is missing or makes no sense blocks, as nobody would write a rule for it to do nothing
+                var block = control.MinimumAccessTier is null or AccessTier.Failure
+                            || (control.ControlType == ControlType.Allow
+                                ? identity.AccessTier.HasMoreAccessThan(control.MinimumAccessTier)
+                                : identity.AccessTier.HasLessAccessThan(control.MinimumAccessTier));
+                return control.Exempt.Covers(identity) ? !block : block;
             });
         accessControl = matching;
         return matching != null;

@@ -1,0 +1,18 @@
+# Local build output can hold real configuration and keys from running PlexSSO here
+backend/build
+**/bin
+**/obj
+**/config.json
+**/*.config.json
+**/key-*.xml
+**/*.sessions*
+
+.git
+.github
+.claude
+**/.DS_Store
+**/TestResults
+ui/build
+ui/node_modules
+ui/.yarn
+ui/.pnp.*

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Security.Claims;
@@ -31,7 +32,8 @@ public class OidcService : IOidcService
     private readonly IOidcSessionStore _sessionStore;
         
     private readonly IMemoryCache _authCodes;
-    private readonly ConcurrentDictionary<string, DateTime> _codesRevokedAt = new();
+    private readonly ConcurrentDictionary<(string User, string Client), (long IssueNumber, DateTime At)> _codesRevoked = new();
+    private long _lastIssueNumber;
 
     public OidcService(IConfigurationService configService, IOidcSessionStore sessionStore = null)
     {
@@ -156,7 +158,8 @@ public class OidcService : IOidcService
         {
             return false;
         }
-        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+        // Anyone on the network could read a code sent over plain HTTP. Clients that need it can be registered
+        if (uri.Scheme != Uri.UriSchemeHttps)
         {
             return false;
         }
@@ -268,17 +271,19 @@ public class OidcService : IOidcService
 
     private bool IsRevoked(OidcAuthCodeItem item)
     {
-        return _codesRevokedAt.TryGetValue(item.Identity.UserIdentifier.Value, out var revokedAt) && item.IssuedAt <= revokedAt;
+        return new[] { item.ClientId, null }.Any(client =>
+            _codesRevoked.TryGetValue((item.Identity.UserIdentifier.Value, client), out var revoked)
+            && item.IssueNumber <= revoked.IssueNumber);
     }
 
-    public void RevokeAuthorizationCodes(string userIdentifier)
+    public void RevokeAuthorizationCodes(string userIdentifier, string clientId = null)
     {
-        _codesRevokedAt[userIdentifier] = DateTime.UtcNow;
+        _codesRevoked[(userIdentifier, clientId)] = (Interlocked.Read(ref _lastIssueNumber), DateTime.UtcNow);
         // Entries only matter while a code from before them could still be valid
         var expired = DateTime.UtcNow.AddSeconds(-_config.AuthorizationCodeLifetimeSeconds);
-        foreach (var entry in _codesRevokedAt.Where(entry => entry.Value < expired))
+        foreach (var entry in _codesRevoked.Where(entry => entry.Value.At < expired))
         {
-            _codesRevokedAt.TryRemove(entry);
+            _codesRevoked.TryRemove(entry);
         }
     }
 
@@ -392,7 +397,7 @@ public class OidcService : IOidcService
             Nonce = nonce,
             CodeChallenge = codeChallenge,
             Scope = scope,
-            IssuedAt = DateTime.UtcNow,
+            IssueNumber = Interlocked.Increment(ref _lastIssueNumber),
             ExpiresAt = DateTime.UtcNow.AddSeconds(_config.AuthorizationCodeLifetimeSeconds)
         };
 

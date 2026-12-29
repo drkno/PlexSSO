@@ -18,7 +18,7 @@ const fieldInfo = {
     },
     apiKey: {
         label: 'API key',
-        hint: 'Needed for Tautulli 2.17.1 and later. Leave as is to keep the saved key.',
+        hint: 'Needed for Tautulli 2.17.1 and later. Leave as is to keep the saved key, unless you change the address.',
         secret: true
     }
 };

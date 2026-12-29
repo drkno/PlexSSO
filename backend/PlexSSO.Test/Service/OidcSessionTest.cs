@@ -78,7 +78,8 @@ public class OidcSessionTest
         var httpClientFactory = Substitute.For<IHttpClientFactory>();
         httpClientFactory.CreateClient(OidcSessionMonitor.HttpClientName).Returns(_ => new HttpClient(_client, false));
         _monitor = new OidcSessionMonitor(_store, new OidcService(_configurationService),
-            new AccessTierRevalidator(_plexClient, TwoFactorPolicyFactory.Create(_plexClient, false), _cache,
+            new AccessTierRevalidator(_plexClient, TwoFactorPolicyFactory.Create(_plexClient, false),
+                SessionServiceFactory.Create(), _cache,
                 NullLogger<AccessTierRevalidator>.Instance),
             new AuthenticationValidator(_configurationService, NullLogger<AuthenticationValidator>.Instance),
             _configurationService, httpClientFactory, NullLogger<OidcSessionMonitor>.Instance);
@@ -288,11 +289,7 @@ public class OidcSessionTest
     [Test]
     public async Task Check_AccessCheckFails_StillEndsSignedOutSessions()
     {
-        _config.AccessControls = new Dictionary<string, PlexSsoConfig.AccessControl[]>
-        {
-            ["radarr"] = [new PlexSsoConfig.AccessControl { Exempt = null }]
-        };
-        _store.Add(Session("broken", "someone-else"));
+        _store.Add(Session("broken", "someone-else") with { AccessTier = "not a tier" });
         _store.Add(Session("a"));
         _monitor.OnSignedOut(new Identity([]) { UserIdentifier = new UserIdentifier("uuid") });
 
@@ -363,6 +360,26 @@ public class OidcSessionTest
 
             _monitor.EndSession("active");
             Assert.That(() => _client.Received.Count, Is.GreaterThan(attempts).After(5000, 50));
+        }
+        finally
+        {
+            await _monitor.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Test]
+    public async Task TooManySessions_EndsTheOldestStraightAway()
+    {
+        await _monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            await Task.Delay(200);
+            for (var i = 0; i <= OidcSessionStore.MaxSessionsPerUserAndClient; i++)
+            {
+                _store.Add(Session($"s{i}") with { CreatedAt = DateTime.UtcNow.AddMinutes(i - 60) });
+            }
+            Assert.That(() => _client.Received.Count, Is.EqualTo(1).After(5000, 50));
+            Assert.That(_client.Received[0].Token.GetPayloadValue<string>("sid"), Is.EqualTo("s0"));
         }
         finally
         {

@@ -45,7 +45,7 @@ const LogoutPage = () => {
                 return;
             }
             setRequest(result);
-            if (result?.confirmed || (result?.nobodySignedIn && !PlexOAuth.isRemembered())) {
+            if (result?.confirmed || result?.nobodySignedIn) {
                 signOut(result);
             } else {
                 setPhase('confirm');

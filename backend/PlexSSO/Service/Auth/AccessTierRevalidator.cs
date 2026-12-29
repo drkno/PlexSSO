@@ -25,6 +25,7 @@ namespace PlexSSO.Service.Auth;
 public class AccessTierRevalidator(
     IPlexClient plexClient,
     TwoFactorPolicy twoFactorPolicy,
+    SessionService sessions,
     IMemoryCache cache,
     ILogger<AccessTierRevalidator> logger)
     : CookieAuthenticationEvents
@@ -37,6 +38,14 @@ public class AccessTierRevalidator(
         var identity = new Identity(context.Principal?.Claims ?? []);
         if (!identity.IsAuthenticated)
         {
+            return;
+        }
+
+        if (!sessions.IsValid(identity))
+        {
+            logger.LogDebug("Session for {user} was signed out or is too old", identity.Username);
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             return;
         }
 
@@ -116,7 +125,7 @@ public class AccessTierRevalidator(
             var tier = await plexClient.GetAccessTier(serverIdentifier, identity.AccessToken);
             if (tier is not (AccessTier.Failure or AccessTier.NoAccess))
             {
-                var twoFactorSatisfied = await twoFactorPolicy.IsSatisfied(identity.Username, identity.AccessToken);
+                var twoFactorSatisfied = await twoFactorPolicy.IsSatisfied(identity);
                 tier = twoFactorSatisfied switch
                 {
                     false => AccessTier.NoAccess,

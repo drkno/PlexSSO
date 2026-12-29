@@ -11,7 +11,8 @@ public class OidcAuthCodeItem
     public string CodeChallenge { get; set; }
     /// <summary>The scopes the client asked for, separated by spaces.</summary>
     public string Scope { get; set; }
-    public DateTime IssuedAt { get; set; }
+    /// <summary>Which codes were issued before and after the user signed out, more precisely than the time can tell.</summary>
+    public long IssueNumber { get; set; }
     public DateTime ExpiresAt { get; set; }
     public Identity Identity { get; set; }
 }

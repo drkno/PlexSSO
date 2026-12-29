@@ -53,8 +53,8 @@ public interface IOidcService
     /// <summary>A signed OIDC back-channel logout token that ends session at its client.</summary>
     string CreateLogoutToken(OidcSession session);
 
-    /// <summary>Invalidates every code issued to this user so far that hasn't been redeemed.</summary>
-    void RevokeAuthorizationCodes(string userIdentifier);
+    /// <summary>Invalidates codes issued to this user so far that haven't been redeemed, for one client or all.</summary>
+    void RevokeAuthorizationCodes(string userIdentifier, string clientId = null);
 
     /// <summary>The session ID in an ID token issued here (which may have expired), or null if it isn't genuine.</summary>
     string GetSessionId(string idTokenHint);

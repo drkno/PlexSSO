@@ -18,6 +18,8 @@ namespace PlexSSO.Service
             services.AddSingleton<IPlexClient, PlexHttpClient>();
             services.AddSingleton<IAuthValidator, AuthenticationValidator>();
             services.AddSingleton<TwoFactorPolicy>();
+            services.AddSingleton<SessionService>();
+            RateLimits.Register(services);
             services.AddMemoryCache();
             services.AddSingleton<AccessTierRevalidator>();
         }

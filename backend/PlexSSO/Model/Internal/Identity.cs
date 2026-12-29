@@ -17,6 +17,10 @@ namespace PlexSSO.Model.Internal
         public Thumbnail Thumbnail { get; set; } = new Thumbnail("https://about:blank");
         public bool IsAuthenticated { get; set; }
 
+        /// <summary>Identifies this sign-in, so it can be signed out. See SessionService.</summary>
+        public string SessionId { get; set; }
+        public DateTimeOffset? SessionExpiresAt { get; set; }
+
         /// <summary>
         /// Whether Plex currently reports <see cref="Email"/> as confirmed. Looked up when needed and deliberately not
         /// part of <see cref="AsClaims"/>, so a stale answer is never read back from the cookie.
@@ -53,6 +57,12 @@ namespace PlexSSO.Model.Internal
                     case ClaimTypes.Email:
                         Email = new Email(claim.Value);
                         break;
+                    case Constants.SessionIdClaim:
+                        SessionId = claim.Value;
+                        break;
+                    case Constants.SessionExpiresAtClaim:
+                        SessionExpiresAt = DateTimeOffset.FromUnixTimeSeconds(long.Parse(claim.Value));
+                        break;
                     case Constants.ThumbnailClaim:
                         Thumbnail = new Thumbnail(claim.Value);
                         break;
@@ -62,7 +72,7 @@ namespace PlexSSO.Model.Internal
 
         public IEnumerable<Claim> AsClaims()
         {
-            return new List<Claim>
+            var claims = new List<Claim>
             {
                 new Claim(ClaimTypes.NameIdentifier, UserIdentifier.Value),
                 new Claim(Constants.AccessTierClaim, AccessTier.ToString()),
@@ -73,6 +83,12 @@ namespace PlexSSO.Model.Internal
                 new Claim(Constants.EmailClaim, Email.Value),
                 new Claim(Constants.ThumbnailClaim, Thumbnail.Value)
             };
+            if (SessionId != null && SessionExpiresAt != null)
+            {
+                claims.Add(new Claim(Constants.SessionIdClaim, SessionId));
+                claims.Add(new Claim(Constants.SessionExpiresAtClaim, SessionExpiresAt.Value.ToUnixTimeSeconds().ToString()));
+            }
+            return claims;
         }
     }
 }

@@ -89,6 +89,12 @@ spec:
       labels:
         io.kompose.service: plexsso
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        # Gives PlexSSO access to the volume, including files from older versions that ran as root
+        fsGroup: 1654
       containers:
         - env:
             - name: TZ
@@ -96,6 +102,10 @@ spec:
           image: docker.io/drkno/plexsso:latest
           imagePullPolicy: IfNotPresent
           name: plexsso
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           stdin: true
           tty: true
           volumeMounts:
@@ -171,5 +181,7 @@ Note the following things:
 1. auth-url has to point to api/v2/sso on the plexsso instance used. This is the endpoint that tests if you're already authed.
 2. auth-snippet **must** set `X-PlexSSO-For` (to the service name in plexsso's config.json) and `X-PlexSSO-Original-URI`. ingress-nginx forwards the client's own request headers to the auth-url, so if these are not set here a client can send any value it likes and skip your `accessControls` rules entirely. Snippet annotations must be allowed by your ingress controller (`allow-snippet-annotations: "true"`, and `annotations-risk-level: Critical` on newer versions).
 3. auth-signin url has to point to a subdirectory that matches the service name in plexsso's config.json. This value is then used to test against the service name and redirect you back to your proper subdomain on successful authentication and authorisation.
+
+4. By default the service also receives the PlexSSO sign-in cookie, and if it is compromised, that could be used to access your other services. To remove it, add the `map` blocks from [`sso_http.conf`](../nginx/sso_http.conf) to ingress-nginx's `http-snippet`, and `proxy_set_header Cookie $cookie_without_sso;` to the service's `configuration-snippet`.
 
 At this point you should be able to visit your protected service, get redirected to the plexsso instance, log into plex if necessary, and then be redirected back to your protected service. To test failures, edit the plexsso instance's config.json and add your plex username to the "exempt" array for the service to make sure it's blocking how you expect (this will require a restart of the plexsso pod).

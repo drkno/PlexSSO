@@ -19,6 +19,24 @@ namespace PlexSSO.Model.Internal
         [CliArgument("server", "s")]
         public ServerIdentifier ServerIdentifier { get; set; } = null;
 
+        /// <summary>
+        /// Optional: the Plex account ID (UUID) of the server's owner. When set, nobody else is ever given Owner access,
+        /// whatever plex.tv says about who owns the server. Only settable in config.json.
+        /// </summary>
+        public string OwnerIdentifier { get; set; } = null;
+
+        /// <summary>
+        /// The number plex.tv knows the <see cref="OwnerIdentifier"/> account by when it says who shared a server. Filled
+        /// in when that account signs in. Must be removed if OwnerIdentifier is changed.
+        /// </summary>
+        public long? OwnerAccountId { get; set; } = null;
+
+        /// <summary>
+        /// How this installation identifies itself to plex.tv. Generated on first run, and unique so that sign-ins to
+        /// other applications can't be used here.
+        /// </summary>
+        public string PlexClientIdentifier { get; set; } = null;
+
         [CliArgument("preferences", "p")]
         public string PlexPreferencesFile { get; set; } = null;
 
@@ -45,7 +63,7 @@ namespace PlexSSO.Model.Internal
         public bool RequireTwoFactorAuthentication { get; set; } = false;
 
         /// <summary>
-        /// Usernames that are allowed to log in without two-factor authentication when it is required.
+        /// Usernames (or account IDs, as "uuid:...") that are allowed to log in without two-factor authentication when it is required.
         /// </summary>
         public Username[] TwoFactorExempt { get; set; } = Array.Empty<Username>();
 
@@ -81,18 +99,21 @@ namespace PlexSSO.Model.Internal
             return value;
         }
 
+        // Printed at startup, and people share those logs: so not who the owner or anyone exempt is
         public override string ToString()
         {
-            var accessControls = string.Join('\n', AccessControls.Select(control => $"{control.Key}: [\n"
-                + string.Join("\n\t", control.Value.Select(ctrl => ctrl.ToString())) + "\n]"));
-            return $"ServerIdentifier = {ServerIdentifier}\n" +
+            static string IsSet(string value) => string.IsNullOrWhiteSpace(value) ? "not set" : "set";
+            var accessControls = string.Join('\n', (AccessControls ?? new Dictionary<string, AccessControl[]>()).Select(control => $"{control.Key}: [\n"
+                + string.Join("\n\t", (control.Value ?? []).Select(ctrl => ctrl.ToString())) + "\n]"));
+            return $"ServerIdentifier = {IsSet(ServerIdentifier?.Value)}\n" +
+                   $"OwnerIdentifier = {IsSet(OwnerIdentifier)}\n" +
                    $"PlexPreferencesFile = {PlexPreferencesFile}\n" +
                    $"CookieDomain = {CookieDomain}\n" +
-                   $"DisabledPlugins = [{string.Join(',', DisabledPlugins)}]\n" +
+                   $"DisabledPlugins = [{string.Join(',', DisabledPlugins ?? [])}]\n" +
                    $"RequireTwoFactorAuthentication = {RequireTwoFactorAuthentication}\n" +
                    $"AdminPanelEnabled = {AdminPanelEnabled}\n" +
                    $"AdminPanelRequireTwoFactor = {AdminPanelRequireTwoFactor}\n" +
-                   $"TwoFactorExempt = [{string.Join(',', (IEnumerable<Username>) TwoFactorExempt ?? [])}]\n" +
+                   $"TwoFactorExempt = {TwoFactorExempt?.Length ?? 0} user(s)\n" +
                    $"AccessControls = {{\n{accessControls}\n}}\n" +
                    $"DefaultAccessDeniedMessage = {DefaultAccessDeniedMessage}";
         }
@@ -110,7 +131,7 @@ namespace PlexSSO.Model.Internal
                 return $"Path = {Path}\n" +
                     $"MinimumAccessTier = {MinimumAccessTier}\n" +
                     $"ControlType = {ControlType}\n" +
-                    $"Exempt = [{string.Join(',', (IEnumerable<Username>) Exempt)}]\n" +
+                    $"Exempt = {Exempt?.Length ?? 0} user(s)\n" +
                     $"BlockMessage = {BlockMessage}";
             }
         }

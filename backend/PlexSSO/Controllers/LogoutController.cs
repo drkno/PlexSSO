@@ -16,11 +16,14 @@ namespace PlexSSO.Controllers
     public class LogoutController : CommonAuthController
     {
         private readonly IEnumerable<ISignOutHandler> _signOutHandlers;
+        private readonly SessionService _sessions;
         private readonly ILogger<LogoutController> _logger;
 
-        public LogoutController(IEnumerable<ISignOutHandler> signOutHandlers, ILogger<LogoutController> logger)
+        public LogoutController(IEnumerable<ISignOutHandler> signOutHandlers, SessionService sessions,
+            ILogger<LogoutController> logger)
         {
             _signOutHandlers = signOutHandlers;
+            _sessions = sessions;
             _logger = logger;
         }
 
@@ -31,6 +34,7 @@ namespace PlexSSO.Controllers
             try
             {
                 await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                _sessions.End(HttpContext, Identity);
                 if (Identity.IsAuthenticated)
                 {
                     foreach (var handler in _signOutHandlers)

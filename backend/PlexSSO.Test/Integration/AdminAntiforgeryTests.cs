@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -68,7 +69,12 @@ public class AdminAntiforgeryTests
     [Test]
     public async Task SignedInOwner_CanSaveConfig_WithTheTokenFromAPageLoad()
     {
-        var cookies = new Dictionary<string, string> { [Constants.CookieName] = CreateOwnerAuthCookie() };
+        var cookies = new Dictionary<string, string>
+        {
+            [Constants.CookieName] = CreateOwnerAuthCookie(),
+            [Constants.HostCookieName] = _app.Services.GetRequiredService<IDataProtectionProvider>()
+                .CreateProtector("PlexSSO.HostSession").Protect("session")
+        };
         using var client = _app.GetTestClient();
 
         // Loading the panel: the CSRF cookies come back on the signed-in user's GET requests
@@ -92,7 +98,9 @@ public class AdminAntiforgeryTests
             ServerIdentifier = new ServerIdentifier("server"),
             Username = new Username("owner"),
             DisplayName = new DisplayName("Owner"),
-            Email = new Email("owner@example.com")
+            Email = new Email("owner@example.com"),
+            SessionId = "session",
+            SessionExpiresAt = DateTimeOffset.UtcNow.AddDays(1)
         };
         var principal = new ClaimsPrincipal(new ClaimsIdentity(identity.AsClaims(), CookieAuthenticationDefaults.AuthenticationScheme));
         var options = _app.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
