@@ -58,9 +58,12 @@ namespace PlexSSO.Service.PlexClient
             {
                 var servers = await GetServers(token);
                 var serverDetails = GetServerDetails(servers);
-                var accessLevel = serverDetails.Where(x => x.Item1 == serverId)
+                var tiers = serverDetails.Where(x => x.Item1 == serverId)
                     .Select(x => x.Item2)
-                    .FirstOrDefault();
+                    .ToArray();
+                // Someone else's server can have the same identifier, so unless they own one (checked below), go by the
+                // entry that gives the least access
+                var accessLevel = tiers.Contains(AccessTier.Owner) ? AccessTier.Owner : tiers.DefaultIfEmpty().Max();
                 if (accessLevel == default)
                 {
                     return AccessTier.NoAccess;
@@ -82,12 +85,17 @@ namespace PlexSSO.Service.PlexClient
                     }
                     await RememberOwnerAccountId(token, owner);
                 }
-                else if (!await IsSharedByOwner(serverId, token))
+                else
                 {
-                    _logger.LogError("Refusing access to a user of a Plex server that has the configured serverIdentifier, but " +
-                                     "belongs to someone other than the configured ownerIdentifier. If the owner has changed, " +
-                                     "remove ownerAccountId from config.json");
-                    return AccessTier.NoAccess;
+                    var verifiedTier = await VerifySharedServerOwnerAndTier(serverId, token, accessLevel);
+                    if (verifiedTier == AccessTier.NoAccess)
+                    {
+                        _logger.LogError("Refusing access to a user of a Plex server that has the configured serverIdentifier, but " +
+                                         "belongs to someone other than the configured ownerIdentifier. If the owner has changed, " +
+                                         "remove ownerAccountId from config.json");
+                        return AccessTier.NoAccess;
+                    }
+                    accessLevel = verifiedTier;
                 }
                 return accessLevel;
             }
@@ -105,29 +113,60 @@ namespace PlexSSO.Service.PlexClient
         }
 
         /// <summary>
-        /// Whether the server was shared by its configured owner: otherwise anyone could set up a server with the same
-        /// identifier, and share it with whoever they want to let in here.
+        /// Verifies the server was shared by its configured owner and derives the shared access tier
+        /// from the owner's own server entry so a spoofed server with the same clientIdentifier cannot
+        /// escalate a NormalUser to HomeUser.
         /// </summary>
-        private async Task<bool> IsSharedByOwner(ServerIdentifier serverId, AccessToken token)
+        private async Task<AccessTier> VerifySharedServerOwnerAndTier(ServerIdentifier serverId, AccessToken token, AccessTier xmlAccessLevel)
         {
             if (_configurationService.Config.OwnerAccountId is not { } ownerId)
             {
-                // Not known until the owner signs in
-                return true;
+                // Not known until the owner signs in. Until then anyone could have shared this server from their own Plex Home
+                if (xmlAccessLevel == AccessTier.HomeUser)
+                {
+                    _logger.LogWarning("Treating a Plex Home user as a normal user, because who shared the server can't be " +
+                                       "checked until the account set as ownerIdentifier signs in");
+                    return AccessTier.NormalUser;
+                }
+                return xmlAccessLevel;
             }
             using var doc = JsonDocument.Parse(await PerformGetRequest(token, "/api/v2/resources"));
-            var owners = doc.RootElement.EnumerateArray()
+            var matchingServers = doc.RootElement.EnumerateArray()
                 .Where(x => x.TryGetProperty("clientIdentifier", out var id) && id.ValueKind == JsonValueKind.String
                             && new ServerIdentifier(id.GetString()) == serverId)
-                .Select(x => x.TryGetProperty("ownerId", out var id) && id.ValueKind == JsonValueKind.Number ? id.GetInt64() : (long?)null)
+                // If "provides" is present, require it to include "server" (players/apps have arbitrary IDs)
+                .Where(x => !x.TryGetProperty("provides", out var provides)
+                            || (provides.ValueKind == JsonValueKind.String
+                                && (provides.GetString() ?? string.Empty).Split(',')
+                                    .Any(p => p.Trim().Equals("server", StringComparison.OrdinalIgnoreCase))))
+                .Select(x => (
+                    OwnerId: x.TryGetProperty("ownerId", out var id) && id.ValueKind == JsonValueKind.Number ? id.GetInt64() : (long?)null,
+                    Home: x.TryGetProperty("home", out var h) && h.ValueKind is JsonValueKind.True or JsonValueKind.False ? h.GetBoolean() : (bool?)null
+                ))
                 .ToArray();
-            if (owners.All(id => id == null))
+
+            if (matchingServers.Length == 0)
+            {
+                return AccessTier.NoAccess;
+            }
+            if (matchingServers.All(s => s.OwnerId == null))
             {
                 // Only plex.tv decides whether to say, not whoever shared the server, so don't lock everyone out over it
                 _logger.LogWarning("plex.tv didn't say who owns the Plex server, so that couldn't be checked");
-                return true;
+                return xmlAccessLevel;
             }
-            return owners.Contains(ownerId);
+
+            var ownerMatches = matchingServers.Where(s => s.OwnerId == ownerId).ToArray();
+            if (ownerMatches.Length == 0)
+            {
+                return AccessTier.NoAccess;
+            }
+            // Derive HomeUser vs NormalUser strictly from the verified owner's server entry when present
+            if (ownerMatches.Any(s => s.Home.HasValue))
+            {
+                return ownerMatches.Any(s => s.Home == true) ? AccessTier.HomeUser : AccessTier.NormalUser;
+            }
+            return xmlAccessLevel;
         }
 
         private async Task RememberOwnerAccountId(AccessToken token, string owner)

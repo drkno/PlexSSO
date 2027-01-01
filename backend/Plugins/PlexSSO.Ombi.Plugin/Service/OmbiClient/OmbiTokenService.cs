@@ -15,13 +15,14 @@ namespace PlexSSO.Ombi.Plugin.Service.OmbiClient
 {
     public class OmbiTokenService : ITokenService
     {
+        public const string HttpClientName = "PlexSSO.Ombi";
         private readonly HttpClient _httpClient;
         private readonly IConfigurationService _configurationService;
 
         public OmbiTokenService(IHttpClientFactory clientFactory,
                                 IConfigurationService configurationService)
         {
-            _httpClient = clientFactory.CreateClient();
+            _httpClient = clientFactory.CreateClient(HttpClientName);
             _configurationService = configurationService;
         }
 
@@ -36,12 +37,12 @@ namespace PlexSSO.Ombi.Plugin.Service.OmbiClient
         public async Task<AuthenticationToken> GetServiceToken(Identity identity)
         {
             
-            var request = new HttpRequestMessage(HttpMethod.Post, GetHostname() + "/api/v1/token/plextoken");
+            using var request = new HttpRequestMessage(HttpMethod.Post, GetHostname() + "/api/v1/token/plextoken");
             request.Content = new StringContent(
                 JsonSerializer.Serialize(new { plexToken = identity.AccessToken.Value }), Encoding.UTF8, "application/json");
             request.Headers.Add("Accept", "application/json");
 
-            var response = await _httpClient.SendAsync(request);
+            using var response = await _httpClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
 
             var json = await response.Content.ReadAsStringAsync();

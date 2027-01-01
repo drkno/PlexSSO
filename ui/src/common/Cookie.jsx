@@ -13,9 +13,18 @@ class Cookie {
     }
 
     static getCookiesForString(str) {
-        return str.split(/; */).map(c => {
-            const [ name, value ] = c.split(/=(.*)$/, 2);
-            return new Cookie(name, decodeURIComponent(value));
+        if (!str) {
+            return [];
+        }
+        return str.split(/; */).filter(Boolean).map(c => {
+            const [ name, value = "" ] = c.split(/=(.*)$/, 2);
+            let decoded = value;
+            try {
+                decoded = decodeURIComponent(value);
+            } catch {
+                // Sibling subdomains may set cookies with unescaped '%' characters; ignore decode errors
+            }
+            return new Cookie(name, decoded);
         });
     }
 }

@@ -15,6 +15,7 @@ namespace PlexSSO.Deluge.Plugin.Service.DelugeClient
 {
     public class DelugeTokenService : ITokenService
     {
+        public const string HttpClientName = "PlexSSO.Deluge";
         private const string DelugeCookieName = "_session_id";
 
         private readonly HttpClient _httpClient;
@@ -23,7 +24,7 @@ namespace PlexSSO.Deluge.Plugin.Service.DelugeClient
         public DelugeTokenService(IHttpClientFactory clientFactory,
                                   IConfigurationService configurationService)
         {
-            _httpClient = clientFactory.CreateClient();
+            _httpClient = clientFactory.CreateClient(HttpClientName);
             _configurationService = configurationService;
         }
 
@@ -37,11 +38,11 @@ namespace PlexSSO.Deluge.Plugin.Service.DelugeClient
 
         public async Task<AuthenticationToken> GetServiceToken(Identity identity)
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, GetHostname() + "/json");
+            using var request = new HttpRequestMessage(HttpMethod.Post, GetHostname() + "/json");
             request.Content = new StringContent("{\"method\":\"auth.login\",\"params\":[\"\"],\"id\":0}", Encoding.UTF8, "application/json");
             request.Headers.Add("Accept", "application/json");
 
-            var response = await _httpClient.SendAsync(request);
+            using var response = await _httpClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
 
             var cookie = response.Headers.GetCookies()

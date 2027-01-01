@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using PlexSSO.Extensions;
 using PlexSSO.Oidc.Plugin.Model;
 using PlexSSO.Oidc.Plugin.Service;
 using PlexSSO.Plugin;
@@ -31,8 +31,7 @@ public class PluginDescriptor : IPlugin
         services.AddSingleton<IOidcSessionMonitor>(provider => provider.GetRequiredService<OidcSessionMonitor>());
         services.AddSingleton<ISignOutHandler>(provider => provider.GetRequiredService<OidcSessionMonitor>());
         services.AddHostedService(provider => provider.GetRequiredService<OidcSessionMonitor>());
-        services.AddHttpClient(OidcSessionMonitor.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddServiceHttpClient(OidcSessionMonitor.HttpClientName);
 
         services.AddAuthentication()
             .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, _ => { });
@@ -40,19 +39,33 @@ public class PluginDescriptor : IPlugin
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<IOidcService, IConfigurationService>((options, oidcService, configurationService) =>
             {
-                var issuer = configurationService.GetPluginConfig<OidcConfig>(OidcConstants.PluginName).Issuer;
                 // Keep the standard OIDC claim names (sub, email, ...) rather than mapping them to WS-* URIs
                 options.MapInboundClaims = false;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
-                    // The issuer can only be pinned when configured; otherwise it is derived per-request from Host
-                    ValidateIssuer = !string.IsNullOrWhiteSpace(issuer),
-                    ValidIssuer = issuer?.TrimEnd('/'),
+                    // Validate issuer dynamically against live config so Admin Panel updates take effect immediately
+                    ValidateIssuer = true,
+                    IssuerValidator = (tokenIssuer, _, _) =>
+                    {
+                        var configured = configurationService.GetPluginConfig<OidcConfig>(OidcConstants.PluginName).Issuer;
+                        if (string.IsNullOrWhiteSpace(configured))
+                        {
+                            return tokenIssuer;
+                        }
+                        var expected = configured.TrimEnd('/');
+                        if (string.Equals(tokenIssuer?.TrimEnd('/'), expected, StringComparison.Ordinal))
+                        {
+                            return tokenIssuer;
+                        }
+                        throw new SecurityTokenInvalidIssuerException($"Token issuer '{tokenIssuer}' does not match configured issuer.");
+                    },
                     ValidateAudience = true,
                     AudienceValidator = (audiences, _, _) => audiences.Any(oidcService.IsKnownAudience),
                     ValidateLifetime = true,
+                    ClockSkew = TimeSpan.FromSeconds(30),
                     // Not ID or logout tokens, which have the same issuer, audience and key
                     ValidTypes = [OidcService.AccessTokenType],
+                    ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                     ValidateIssuerSigningKey = true,
                     IssuerSigningKey = oidcService.GetSigningKey()
                 };

@@ -187,11 +187,7 @@ namespace PlexSSO.Controllers
 
             var config = _configurationService.GetPluginConfigJson(name);
             if (config == null) return NotFound();
-            var secretFields = plugin.ConfigFields
-                .Where(field => field.Secret)
-                .Select(field => field.Name)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            MaskSecrets(config, _configurationService.GetPluginConfigType(name), secretFields);
+            MaskSecrets(config, _configurationService.GetPluginConfigType(name), GetSecretFields(plugin));
             return config;
         }
 
@@ -207,7 +203,9 @@ namespace PlexSSO.Controllers
             var addressFields = plugin.ConfigFields
                 .Where(field => string.Equals(field.Type, "url", StringComparison.OrdinalIgnoreCase))
                 .Select(field => field.Name);
-            if (WouldSendSecretElsewhere(update, existing, addressFields))
+            var savedSecrets = existing.DeepClone().AsObject();
+            MaskSecrets(savedSecrets, _configurationService.GetPluginConfigType(name), GetSecretFields(plugin));
+            if (WouldSendSecretElsewhere(update, existing, savedSecrets, addressFields))
             {
                 return BadRequest(new AdminSaveResponse(false, error:
                     "The address changed, so enter the API key again. This stops a saved key being sent to somewhere new."));
@@ -335,11 +333,14 @@ namespace PlexSSO.Controllers
         }
 
         /// <summary>Whether a plugin that calls an address field with a secret would send a saved one to a new address.</summary>
-        private static bool WouldSendSecretElsewhere(JsonObject update, JsonObject existing,
-            IEnumerable<string> addressFields = null)
+        private static bool WouldSendSecretElsewhere(JsonObject update, JsonObject existing, JsonObject maskedExisting,
+            IEnumerable<string> addressFields)
         {
-            if (!update.Any(property => property.Value is JsonValue value
-                                        && value.TryGetValue<string>(out var text) && text == SecretPlaceholder))
+            // Secrets that are left out are kept, just like those sent as the placeholder
+            var keepsSecret = update.Any(property => IsPlaceholder(property.Value))
+                              || maskedExisting.Any(saved => IsPlaceholder(saved.Value) && !update.Any(sent =>
+                                  sent.Key.Equals(saved.Key, StringComparison.OrdinalIgnoreCase)));
+            if (!keepsSecret)
             {
                 return false;
             }
@@ -349,6 +350,19 @@ namespace PlexSSO.Controllers
                 var current = GetFieldValues(existing, field).FirstOrDefault() ?? string.Empty;
                 return GetFieldValues(update, field).Any(hostname => hostname.Length > 0 && hostname != current);
             });
+        }
+
+        private static bool IsPlaceholder(JsonNode node)
+        {
+            return node is JsonValue value && value.TryGetValue<string>(out var text) && text == SecretPlaceholder;
+        }
+
+        private static HashSet<string> GetSecretFields(DiscoveredPlugin plugin)
+        {
+            return plugin.ConfigFields
+                .Where(field => field.Secret)
+                .Select(field => field.Name)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
 
         // Any of them could be the one used: property names are matched ignoring case when the config is read
@@ -449,7 +463,7 @@ namespace PlexSSO.Controllers
                     var existingObj = existing as JsonObject;
                     foreach (var (key, value) in obj.ToList())
                     {
-                        var existingValue = existingObj?[key];
+                        var existingValue = GetIgnoringCase(existingObj, key);
                         var childPath = path.Length == 0 ? key : $"{path}.{key}";
                         if (value is JsonValue jsonValue && jsonValue.TryGetValue<string>(out var text)
                                                          && text == SecretPlaceholder)
@@ -476,6 +490,11 @@ namespace PlexSSO.Controllers
             }
         }
 
+        private static JsonNode GetIgnoringCase(JsonObject obj, string name)
+        {
+            return obj?.FirstOrDefault(property => property.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value;
+        }
+
         // Array entries such as OIDC clients can be reordered or deleted, so match them by clientId before position
         private static JsonNode FindMatchingElement(JsonNode element, JsonArray existing, int index)
         {
@@ -483,10 +502,10 @@ namespace PlexSSO.Controllers
             {
                 return null;
             }
-            var id = (element as JsonObject)?["clientId"]?.ToString();
+            var id = GetIgnoringCase(element as JsonObject, "clientId")?.ToString();
             if (id != null)
             {
-                return existing.FirstOrDefault(candidate => (candidate as JsonObject)?["clientId"]?.ToString() == id);
+                return existing.FirstOrDefault(candidate => GetIgnoringCase(candidate as JsonObject, "clientId")?.ToString() == id);
             }
             return index < existing.Count ? existing[index] : null;
         }

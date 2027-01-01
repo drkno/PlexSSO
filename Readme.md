@@ -40,6 +40,8 @@ See the examples/kubernetes folder for details on setting this up under kubernet
 
 The container runs PlexSSO as user and group `1654`, not as root. Set the `PUID` and `PGID` environment variables to change that. When it starts, it changes the owner of PlexSSO's own files in `/config` to that user. If you use `plexPreferencesFile`, the user must be able to read that file.
 
+Mount the whole `/config` directory rather than single files in it: PlexSSO replaces its configuration files when it saves them, and can only overwrite a file that is mounted by itself, which could damage it if interrupted.
+
 ## Configuration File
 
 By default PlexSSO is configurable using a configuration stored in the `config.json` file. If a config is not found, a default one will be generated on startup. The location of this file can be overridden (see CLI Arguments).
@@ -75,7 +77,7 @@ By default PlexSSO is configurable using a configuration stored in the `config.j
 |-----------------------|-------------|
 | `serverIdentifier`    | Your plex server identifier. See the "Retrieving Plex Server Identifier" section below. |
 | `plexPreferencesFile` | The path to your Plex `Preferences.xml` file, used to extract your Plex server identifier. This argument is relative to docker, so a volume must be configured in order to use this option. Additionally, it is mutually exclusive to `serverIdentifier` as it serves the same purpose. |
-| `ownerIdentifier` | Recommended, especially with the admin panel. The ID of the server owner's Plex account: nobody else ever gets `Owner` access, whatever plex.tv reports. After that account next signs in, access also needs the server to have been shared by it, not by someone else using the same server identifier. To find it, sign in to PlexSSO as the owner, then open `/api/v2/user` and copy `userIdentifier`. |
+| `ownerIdentifier` | Recommended, especially with the admin panel. The ID of the server owner's Plex account: nobody else ever gets `Owner` access, whatever plex.tv reports. After that account next signs in, access also needs the server to have been shared by it, not by someone else using the same server identifier. Until then, `HomeUser`s are treated as `NormalUser`s. Without this setting, neither is checked. To find it, sign in to PlexSSO as the owner, then open `/api/v2/user` and copy `userIdentifier`. |
 | `ownerAccountId` | Filled in when the `ownerIdentifier` account signs in, for the check above. Remove it if you change `ownerIdentifier`. |
 | `plexClientIdentifier` | Generated on first run: how this installation identifies itself to plex.tv. Don't share one between installations. |
 | `cookieDomain` | The domain to use for the authentication cookie. If all of your services are on subdomains `*.example.com` and your SSO is at `login.example.com` then this should be set to `.example.com`. See [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies) for more information. |
@@ -101,13 +103,17 @@ By default PlexSSO is configurable using a configuration stored in the `config.j
 | `tautulliPublicHostname` | The public facing hostname of Tautulli/PlexPy (if present), must be reachable from PlexSSO. Will authenticate the user with Tautulli using Tautulli's native authentication allowing them to use their own account with the SSO. |
 | `tautulliApiKey` | The API Key for Tautulli (if present). Required for Tautulli v2.17.1+ to bypass/validate CSRF token checks during login. Alternatively, configure `apiKey` inside `tautulli.config.json` plugin config file. |
 
+### Service Addresses
+
+Use the final address of Ombi, Overseerr, Tautulli and Deluge, including `https://` if that is what they use. PlexSSO doesn't follow redirects when it signs users in to them, as that could send their Plex token somewhere else, so an `http://` address that redirects to `https://` doesn't work.
+
 ## Admin Panel
 
 The admin panel is **off by default**. To use it, set `"adminPanelEnabled": true` in `config.json` and restart. It lets whoever holds the server owner's Plex account change PlexSSO's configuration, so only turn it on if that account is well protected.
 
 When enabled, the server owner can change most of `config.json` and the plugin config files at runtime from `/sso/admin`: messages, access rules, two-factor settings, the Plex server identifier, integrations (Ombi, Overseerr, Tautulli, Deluge), OIDC clients and which plugins load. Only users whose Plex access tier is `Owner` can open it or use its API (`/api/v2/admin/...`), and by default they must also have two-factor authentication enabled on their Plex account (set `"adminPanelRequireTwoFactor": false` to allow it without). Set [`ownerIdentifier`](#configuration-file) as well, so access doesn't depend only on what plex.tv reports. The panel only works in the browser you signed in with, on the address you signed in at. None of these three settings, nor `plexPreferencesFile` (a path on the host), can be changed from the panel.
 
-Changes apply immediately, except the cookie domain and enabling or disabling plugins, which take effect after a restart. Changing the Plex server identifier signs out everyone whose session was for the previous server. Settings passed on the command line are shown read-only, since they override the file on every start. Changing Tautulli's address means entering its API key again. Secrets (API keys, OIDC client secrets and the signing key) are never sent to the browser.
+Changes apply immediately, except the cookie domain and enabling or disabling plugins, which take effect after a restart. Changing the Plex server identifier signs out everyone whose session was for the previous server. Settings passed on the command line are shown read-only, since they override the file on every start. Changing Tautulli's address means entering its API key again, or clearing it. Secrets (API keys, OIDC client secrets and the signing key) are never sent to the browser.
 
 Block messages may contain basic HTML (bold, italics, lists, `http`/`https`/`mailto` links). Anything else, including scripts, styles and images, is removed before it is shown.
 

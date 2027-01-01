@@ -91,7 +91,8 @@ own setting, so services can use different identities, or none.
 > `accessControls` rule for path `/` of its `serviceName`, that is everyone with access to your Plex server, and PlexSSO logs a warning
 > on startup.
 
-`trustCookieDomainClients` never applies to a client with a `sharedSubject`: its `redirectUris` must be listed.
+`trustCookieDomainClients` never applies to a client listed in `clients`, including those with a `sharedSubject`: its
+`redirectUris` must be listed.
 
 ## Signing out
 
@@ -136,7 +137,10 @@ whole:
 
 When enabled, any `redirect_uri` whose host exactly matches, or is a subdomain of, PlexSSO's main
 `cookieDomain` setting (see the root `config.json`, e.g. `.example.com`) is allowed, **even if it
-is not listed in `clients`**, as long as it starts with `https://`. `clients` entries are still honoured and are still checked first.
+is not listed in `clients`**, as long as it starts with `https://` and has no fragment (`#...`) or credentials (`user@`).
+
+This only applies to a `client_id` that isn't in `clients`. Clients that are listed can only use their own `redirectUris`, so
+list every address they need. PlexSSO logs a warning on startup for listed clients without any.
 
 > **⚠️ Warning — read before enabling.**
 > This trusts **every application and every subdomain reachable under `cookieDomain`** to receive
@@ -161,5 +165,20 @@ is not listed in `clients`**, as long as it starts with `https://`. `clients` en
 | `clientSessionLifetimeDays` | How long a session can last at a client with a `backchannelLogoutUri` before the user must sign in again. Default `30`. |
 | `issuer` | Optional. The public URL of PlexSSO (e.g. `https://login.example.com`). When set it is used for the `iss` claim and discovery document instead of the request's `Host` header, and is enforced on bearer tokens. Recommended. |
 | `requirePkce` | When `true`, every `/oidc/authorize` request must include an S256 `code_challenge`. Default `false`; a `code_challenge` that is sent is always enforced. |
-| `signingKeySizeBits` | RSA key size used to sign tokens. Default `2048`. |
-| `signingKey` | Auto-generated and persisted on first run - do not set manually. |
+| `signingKeySizeBits` | RSA key size used to sign tokens, from `2048` to `8192`. Default `4096`. If you increase it, the key is replaced on the next start, and tokens signed with the old one stop working. |
+| `signingKey` | Auto-generated and persisted on first run - do not set manually. To replace it, remove it and restart. |
+| `signingKeyGeneration` | Managed by PlexSSO, and ignored in admin panel updates - do not change. Keys from before the [fix below](#replaced-signing-keys) are replaced when this is missing or `0`. |
+| `sessionIdKey` | Auto-generated and persisted on first run - do not set manually. Used to recognise whose session an ID token belongs to when signing out. |
+
+## Replaced signing keys
+
+Earlier versions published the whole signing key at `/oidc/jwks`, including the private part. Anyone who could reach that
+address could have copied it and forged sign-ins to your OIDC clients. PlexSSO therefore replaces the key the first time a
+fixed version starts, and logs a warning. Afterwards:
+
+- Restart any client that rejects sign-ins: it may have remembered the old key.
+- Tokens signed with the old key stop working, so people who were already signed in to a client may be asked to confirm when
+  they sign out.
+- Clients keep their own sessions, so replacing the key doesn't end any that were forged. If `/oidc/jwks` was reachable by
+  people you don't trust, check your clients for unknown sessions and accounts, and sign everyone out of them.
+- Delete or protect old backups of `oidc.config.json`, and don't restore the old key from them.

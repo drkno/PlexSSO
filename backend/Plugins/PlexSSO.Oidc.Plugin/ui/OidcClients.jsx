@@ -186,7 +186,7 @@ const OidcClients = ({ plugins }) => {
             <section className="admin-card admin-card--danger">
                 <Toggle
                     label="Trust every app under your cookie domain"
-                    hint="Skips the client list for any redirect on your cookie domain. Only turn this on if nobody else can host a page anywhere on that domain."
+                    hint="Lets apps that aren't listed above sign people in, if they are on your cookie domain. Listed clients still need their redirect addresses. Only turn this on if nobody else can host a page anywhere on that domain."
                     checked={config.trustCookieDomainClients}
                     onChange={trustCookieDomainClients => plugin.update({ trustCookieDomainClients })} />
             </section>

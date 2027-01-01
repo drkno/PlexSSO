@@ -72,7 +72,7 @@ public class RedirectAccessControlTest
                 break;
             case "tautulli":
                 config.SavePluginConfig(service, new TautulliConfig { PublicHostname = publicHostname });
-                plugin = new TautulliTokenService(config);
+                plugin = new TautulliTokenService(clientFactory, config);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(service));

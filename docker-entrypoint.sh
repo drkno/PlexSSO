@@ -12,6 +12,9 @@ if [ "$(id -u)" = 0 ]; then
     find /config -maxdepth 1 \( -path /config -o -name config.json -o -name '*.config.json' -o -name 'key-*.xml' \
         -o -name '*.sessions*' \) \( ! -user "$uid" -o ! -group "$gid" \) -exec chown -h "$uid:$gid" {} + ||
         echo "WARNING: could not change the owner of everything PlexSSO keeps in /config to $uid:$gid" >&2
+    # Enforce owner-only permissions on PlexSSO's own secret/key/session files (even on bind-mounted host volumes)
+    find /config -maxdepth 1 -type f \( -name config.json -o -name '*.config.json' -o -name 'key-*.xml' \
+        -o -name '*.sessions*' \) -exec chmod 600 {} + 2>/dev/null || true
     exec setpriv --reuid "$uid" --regid "$gid" --clear-groups --no-new-privs \
         dotnet /app/PlexSSO.dll --config /config/ "$@"
 fi

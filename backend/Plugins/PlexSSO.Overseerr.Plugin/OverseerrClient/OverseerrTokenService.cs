@@ -16,6 +16,7 @@ namespace PlexSSO.Overseerr.Plugin.OverseerrClient
 {
     public class OverseerrTokenService : ITokenService
     {
+        public const string HttpClientName = "PlexSSO.Overseerr";
         private const string OverseerrCookieName = "connect.sid";
 
         private readonly HttpClient _httpClient;
@@ -26,7 +27,7 @@ namespace PlexSSO.Overseerr.Plugin.OverseerrClient
                                      IConfigurationService configurationService,
                                      ILogger<OverseerrTokenService> logger)
         {
-            _httpClient = clientFactory.CreateClient();
+            _httpClient = clientFactory.CreateClient(HttpClientName);
             _configurationService = configurationService;
             _logger = logger;
         }
@@ -41,13 +42,13 @@ namespace PlexSSO.Overseerr.Plugin.OverseerrClient
 
         public async Task<AuthenticationToken> GetServiceToken(Identity identity)
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, GetHostname() + "/api/v1/auth/plex");
+            using var request = new HttpRequestMessage(HttpMethod.Post, GetHostname() + "/api/v1/auth/plex");
             request.Content = new StringContent(
                 System.Text.Json.JsonSerializer.Serialize(new { authToken = identity.AccessToken.Value }), Encoding.UTF8, "application/json");
             request.Headers.Add("Accept", "application/json");
             request.Headers.Add("User-Agent", "PlexSSO/2");
 
-            var response = await _httpClient.SendAsync(request);
+            using var response = await _httpClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
 
             var cookie = response.Headers.GetCookies()
@@ -55,9 +56,7 @@ namespace PlexSSO.Overseerr.Plugin.OverseerrClient
 
             if (cookie == null)
             {
-                var respStr = await response.Content.ReadAsStringAsync();
-                _logger.LogError("Authentication cookie was not returned from Overseerr");
-                _logger.LogWarning(respStr);
+                _logger.LogError("Authentication cookie was not returned from Overseerr (HTTP {StatusCode})", (int)response.StatusCode);
                 return null;
             }
 

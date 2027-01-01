@@ -24,15 +24,12 @@ namespace PlexSSO.Model
         public const int RememberedCookieExpireDays = 30;
         public const int RememberedSessionMaxDays = 90;
         public const int RedirectCookieExpireDays = 1;
-        public const int KeyLifeSpanDays = 500;
+        public const int KeyLifeSpanDays = 90;
         public const int AccessTierRevalidationMinutes = 60;
         public const int AccessTierFailureRetryMinutes = 1;
 
         public const string CsrfCookieName = "kPlexSSOCsrfKookie";
         public const string CsrfHeaderName = "X-PlexSSO-CSRF-Token";
-
-        public const string PoweredByHeaderName = "X-Powered-By";
-        public const string PoweredByHeaderValue = "One small piece of fairy cake";
 
         public const string AccessTierClaim = "AccessTier";
         public const string AccessTokenClaim = "AccessToken";

@@ -118,12 +118,56 @@ public class PlexHttpClientTest
     [TestCase("{\"clientIdentifier\": \"server\", \"ownerId\": 8}, {\"clientIdentifier\": \"server\", \"ownerId\": 7}", AccessTier.NormalUser)]
     [TestCase("{\"clientIdentifier\": \"server\", \"ownerId\": 8}, {\"clientIdentifier\": \"other\", \"ownerId\": 7}", AccessTier.NoAccess)]
     [TestCase("{\"clientIdentifier\": \"server\", \"ownerId\": null}", AccessTier.NormalUser)]
+    // Empty resources list must fail closed, never vacuously pass
+    [TestCase("", AccessTier.NoAccess)]
+    // Player/client device with the same clientIdentifier must not count as a server
+    [TestCase("{\"clientIdentifier\": \"server\", \"ownerId\": 7, \"provides\": \"player\"}", AccessTier.NoAccess)]
     public async Task GetAccessTier_SharedServer_MustBelongToTheConfiguredOwner(string resources, AccessTier expected)
     {
         _config.OwnerIdentifier = "owner-uuid";
         _config.OwnerAccountId = 7;
         SetDevice("provides=\"server\" owned=\"0\"");
         _plex.Responses["/api/v2/resources"] = $"[{resources}]";
+
+        Assert.That(await _client.GetAccessTier(_server, _token), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task GetAccessTier_SpoofedHomeServerCannotEscalateNormalUserToHomeUser()
+    {
+        _config.OwnerIdentifier = "owner-uuid";
+        _config.OwnerAccountId = 7;
+        // Attacker's spoofed server appears first in /api/resources XML with home="1"
+        _plex.Responses["/api/resources"] =
+            "<MediaContainer>" +
+            "<Device clientIdentifier=\"server\" provides=\"server\" owned=\"0\" home=\"1\" />" +
+            "<Device clientIdentifier=\"server\" provides=\"server\" owned=\"0\" home=\"0\" />" +
+            "</MediaContainer>";
+        // /api/v2/resources reveals ownerId=7's real server has home=false while attacker's (ownerId=8) has home=true
+        _plex.Responses["/api/v2/resources"] =
+            "[{\"clientIdentifier\": \"server\", \"provides\": \"server\", \"ownerId\": 8, \"home\": true}," +
+            " {\"clientIdentifier\": \"server\", \"provides\": \"server\", \"ownerId\": 7, \"home\": false}]";
+
+        Assert.That(await _client.GetAccessTier(_server, _token), Is.EqualTo(AccessTier.NormalUser));
+    }
+
+    [TestCase("owner-uuid", AccessTier.NormalUser)]
+    [TestCase(null, AccessTier.HomeUser)]
+    public async Task GetAccessTier_HomeUser_NeedsTheOwnerToBeKnownIfConfigured(string owner, AccessTier expected)
+    {
+        _config.OwnerIdentifier = owner;
+        SetDevice("provides=\"server\" home=\"1\"");
+
+        Assert.That(await _client.GetAccessTier(_server, _token), Is.EqualTo(expected));
+    }
+
+    [TestCase("home=\"1\"", "home=\"0\"", AccessTier.NormalUser)]
+    [TestCase("home=\"0\"", "home=\"1\"", AccessTier.NormalUser)]
+    [TestCase("home=\"0\"", "owned=\"1\"", AccessTier.Owner)]
+    public async Task GetAccessTier_SeveralServersWithTheIdentifier_DoesNotDependOnTheirOrder(string first, string second, AccessTier expected)
+    {
+        _plex.Responses["/api/resources"] =
+            $"<c><Device clientIdentifier=\"server\" provides=\"server\" {first}/><Device clientIdentifier=\"server\" provides=\"server\" {second}/></c>";
 
         Assert.That(await _client.GetAccessTier(_server, _token), Is.EqualTo(expected));
     }

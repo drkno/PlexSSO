@@ -165,6 +165,10 @@ public class OidcController(
             });
         }
 
+        // RFC 6749 §5.1: token responses must never be cached
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.Pragma = "no-cache";
+
         if (TryGetBasicCredentials(out var basicClientId, out var basicSecret))
         {
             if (!string.IsNullOrEmpty(clientId) && clientId != basicClientId)

@@ -112,11 +112,14 @@ namespace PlexSSO
                 context.Response.Cookies.Append(Constants.CsrfHeaderName, tokens.RequestToken, new CookieOptions
                 {
                     HttpOnly = false,
-                    Secure = context.Request.IsHttps
+                    Secure = context.Request.IsHttps,
+                    SameSite = SameSiteMode.Strict
                 });
                 context.Response.Headers.ContentSecurityPolicy = ContentSecurityPolicy;
                 context.Response.Headers.XContentTypeOptions = "nosniff";
-                context.Response.Headers.Append(Constants.PoweredByHeaderName, Constants.PoweredByHeaderValue);
+                context.Response.Headers.XFrameOptions = "SAMEORIGIN";
+                context.Response.Headers["Referrer-Policy"] = "no-referrer";
+                context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
                 return next.Invoke();
             });
             app.UseStaticFiles();

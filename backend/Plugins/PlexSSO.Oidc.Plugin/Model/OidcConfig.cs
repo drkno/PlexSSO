@@ -66,7 +66,19 @@ public class OidcConfig
     public int AuthorizationCodeLifetimeSeconds { get; set; } = 60;
     [Secret]
     public string SigningKey { get; set; }
-    public int SigningKeySizeBits { get; set; } = 2048;
+    [Secret]
+    public string SessionIdKey { get; set; }
+    public int SigningKeySizeBits { get; set; } = 4096;
+
+    /// <summary>
+    /// Which generation of PlexSSO created <see cref="SigningKey"/>. Keys older than
+    /// <see cref="CurrentSigningKeyGeneration"/> are replaced on startup.
+    /// </summary>
+    [Managed]
+    public int SigningKeyGeneration { get; set; }
+
+    /// <summary>Generation 0 keys can't be trusted: /oidc/jwks used to publish them in full, private part included.</summary>
+    public const int CurrentSigningKeyGeneration = 1;
 
     /// <summary>
     /// The registry of relying parties permitted to use this OIDC provider. A request to

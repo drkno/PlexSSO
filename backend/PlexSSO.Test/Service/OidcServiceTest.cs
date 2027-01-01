@@ -58,6 +58,7 @@ public class OidcServiceTest
         Assert.That(jwks.Keys, Has.Count.EqualTo(1));
         var jwk = jwks.Keys[0];
         Assert.That(jwk.Kty, Is.EqualTo("RSA"));
+        Assert.That(jwk.Kid, Is.Not.Null.And.Not.EqualTo("plexsso-signing-key"));
         Assert.That(jwk.N, Is.Not.Null.And.Not.Empty);
         Assert.That(jwk.E, Is.Not.Null.And.Not.Empty);
         Assert.That(jwk.HasPrivateKey, Is.False);
@@ -138,6 +139,68 @@ public class OidcServiceTest
         Assert.That(
             service.IsRedirectUriAllowed("jellyfin", "https://jellyfin.example.com.attacker.com/cb"),
             Is.False);
+    }
+
+    [Test]
+    public void IsRedirectUriAllowed_RegisteredClient_NotWeakenedByTrustCookieDomainClients()
+    {
+        _oidcConfig.TrustCookieDomainClients = true;
+        _oidcConfig.Clients.Add(new OidcClient
+        {
+            ClientId = "jellyfin",
+            RedirectUris = new[] { "https://jellyfin.example.com/cb" }
+        });
+        var service = CreateService();
+
+        Assert.That(service.IsRedirectUriAllowed("jellyfin", "https://jellyfin.example.com/cb"), Is.True);
+        Assert.That(service.IsRedirectUriAllowed("jellyfin", "https://other.example.com/cb"), Is.False);
+        // Fragments and userinfo must be rejected even for cookie-domain trusted unregistered clients
+        Assert.That(service.IsRedirectUriAllowed("unregistered", "https://app.example.com/cb#frag"), Is.False);
+        Assert.That(service.IsRedirectUriAllowed("unregistered", "https://user@app.example.com/cb"), Is.False);
+    }
+
+    [Test]
+    public void SigningKey_FromVersionsThatPublishedIt_IsReplacedOnce()
+    {
+        // As saved by those versions, which wrote out their default size
+        using var leaked = RSA.Create(4096);
+        _oidcConfig.SigningKey = leaked.ToXmlString(true);
+        _oidcConfig.SigningKeySizeBits = 2048;
+        _oidcConfig.SessionIdKey = "old";
+
+        var service = CreateService();
+
+        var key = (RsaSecurityKey)service.GetSigningKey();
+        Assert.That(key.KeySize, Is.EqualTo(4096));
+        Assert.That(key.Rsa.ExportParameters(false).Modulus, Is.Not.EqualTo(leaked.ExportParameters(false).Modulus));
+        Assert.That(service.GetJsonWebPublicKeySet().Keys, Has.Count.EqualTo(1));
+        Assert.That(_oidcConfig.SessionIdKey, Is.Not.EqualTo("old"));
+        _configurationService.Received(1).SavePluginConfig(OidcConstants.PluginName, _oidcConfig);
+
+        Assert.That(CreateService().GetSigningKey().KeyId, Is.EqualTo(key.KeyId));
+        _configurationService.Received(1).SavePluginConfig(OidcConstants.PluginName, _oidcConfig);
+    }
+
+    [Test]
+    public void SigningKey_OnANewInstall_HasTheConfiguredSize()
+    {
+        _oidcConfig.SigningKeySizeBits = 2048;
+
+        Assert.That(CreateService().GetSigningKey().KeySize, Is.EqualTo(2048));
+        Assert.That(_oidcConfig.SigningKeySizeBits, Is.EqualTo(2048));
+    }
+
+    [TestCase(2048, 2048)]
+    [TestCase(3072, 3072)]
+    public void SigningKey_IsOnlyReplacedIfSmallerThanConfigured(int configured, int expected)
+    {
+        using var current = RSA.Create(2048);
+        _oidcConfig.SigningKey = current.ToXmlString(true);
+        _oidcConfig.SigningKeyGeneration = OidcConfig.CurrentSigningKeyGeneration;
+        _oidcConfig.SigningKeySizeBits = configured;
+
+        Assert.That(CreateService().GetSigningKey().KeySize, Is.EqualTo(expected));
+        Assert.That(_oidcConfig.SigningKey == current.ToXmlString(true), Is.EqualTo(configured == 2048));
     }
 
     // --- Opt-in cookie-domain trust mode -----------------------------------------------------

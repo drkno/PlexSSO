@@ -245,6 +245,48 @@ public class AdminControllerTest
         Assert.That(_configurationService.GetPluginConfig<SampleConfig>("sample"), Is.SameAs(held));
     }
 
+    [TestCase("{}", "stored")]
+    [TestCase("""{"passphrase":"new"}""", "new")]
+    [TestCase("""{"PASSPHRASE":""}""", "")]
+    [TestCase("""{"passphrase":null}""", null)]
+    public void ReplacePluginConfigJson_KeepsSecretsOnlyWhenLeftOut(string update, string expected)
+    {
+        var held = _configurationService.GetPluginConfig<MarkedSecretConfig>("marked");
+        held.Passphrase = "stored";
+
+        _configurationService.ReplacePluginConfigJson("marked", JsonNode.Parse(update)!.AsObject());
+
+        Assert.That(held.Passphrase, Is.EqualTo(expected));
+    }
+
+    [TestCase("{}")]
+    [TestCase("""{"generation":0}""")]
+    public void ReplacePluginConfigJson_NeverChangesManagedProperties(string update)
+    {
+        var held = _configurationService.GetPluginConfig<MarkedSecretConfig>("marked");
+        held.Generation = 1;
+
+        _configurationService.ReplacePluginConfigJson("marked", JsonNode.Parse(update)!.AsObject());
+
+        Assert.That(held.Generation, Is.EqualTo(1));
+        Assert.That(_configurationService.GetPluginConfigJson("marked")!["generation"]!.GetValue<int>(), Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task SavePluginConfig_RestoresSecretsIgnoringCase()
+    {
+        File.WriteAllText(Path.Combine(_configDirectory, "sample.config.json"),
+            """{"apiKey":"k","clients":[{"clientId":"one","clientSecret":"s1"},{"clientId":"two","clientSecret":"s2"}]}""");
+        var update = JsonNode.Parse("""{"ApiKey":"********","Clients":[{"ClientId":"two","ClientSecret":"********"}]}""");
+
+        var result = await CreateController(AccessTier.Owner).SavePluginConfig("sample", update!.AsObject());
+
+        Assert.That(StatusOf(result.Result), Is.Null);
+        var stored = _configurationService.GetPluginConfigJson("sample")!;
+        Assert.That(stored["ApiKey"]!.ToString(), Is.EqualTo("k"));
+        Assert.That(stored["Clients"]![0]!["ClientSecret"]!.ToString(), Is.EqualTo("s2"));
+    }
+
     [Test]
     public async Task EveryAction_WhenAdminPanelDisabled_IsNotFound()
     {
@@ -296,6 +338,7 @@ public class AdminControllerTest
     {
         [Secret] public string Passphrase { get; set; }
         [Secret] public int Pin { get; set; }
+        [Managed] public int Generation { get; set; }
         public int SigningKeySizeBits { get; set; }
         public List<MarkedSecretChild> Children { get; set; } = [];
     }
@@ -369,6 +412,10 @@ public class AdminControllerTest
     [TestCase("""{"publicHostname":"https://new.example.com","apiKey":"new-key"}""", null)]
     [TestCase("""{"publicHostname":"https://tautulli.example.com","apiKey":"********"}""", null)]
     [TestCase("""{"publicHostname":null,"apiKey":"********"}""", null)]
+    // Leaving the key out keeps it too
+    [TestCase("""{"publicHostname":"https://evil.example"}""", 400)]
+    [TestCase("""{"publicHostname":"https://tautulli.example.com"}""", null)]
+    [TestCase("""{"publicHostname":"https://new.example.com","APIKEY":""}""", null)]
     public async Task SavePluginConfig_NewAddress_NeedsTheKeyAgain(string update, int? status)
     {
         File.WriteAllText(Path.Combine(_configDirectory, "sample.config.json"),

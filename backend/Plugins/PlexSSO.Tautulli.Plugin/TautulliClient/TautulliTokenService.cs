@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -16,16 +15,19 @@ namespace PlexSSO.Tautulli.Plugin.TautulliClient
 {
     public class TautulliTokenService : ITokenService
     {
+        public const string HttpClientName = "PlexSSO.Tautulli";
         private static readonly JsonSerializerOptions _options = new()
         {
             AllowTrailingCommas = true,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             PropertyNameCaseInsensitive = true
         };
+        private readonly HttpClient _httpClient;
         private readonly IConfigurationService _configurationService;
 
-        public TautulliTokenService(IConfigurationService configurationService)
+        public TautulliTokenService(IHttpClientFactory clientFactory, IConfigurationService configurationService)
         {
+            _httpClient = clientFactory.CreateClient(HttpClientName);
             _configurationService = configurationService;
         }
 
@@ -43,13 +45,9 @@ namespace PlexSSO.Tautulli.Plugin.TautulliClient
 
         public async Task<AuthenticationToken> GetServiceToken(Identity identity)
         {
-            var cookieContainer = new CookieContainer();
-            var handler = new HttpClientHandler { CookieContainer = cookieContainer };
-            using var httpClient = new HttpClient(handler);
-
             var hostname = GetHostname();
 
-            var request = new HttpRequestMessage(HttpMethod.Post, hostname + "/auth/signin");
+            using var request = new HttpRequestMessage(HttpMethod.Post, hostname + "/auth/signin");
             request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
             {
                 ["username"] = "",
@@ -61,7 +59,7 @@ namespace PlexSSO.Tautulli.Plugin.TautulliClient
             request.Headers.Add("User-Agent", "PlexSSO/2");
             request.Headers.Add("X-Api-Key", GetApiKey());
 
-            var response = await httpClient.SendAsync(request);
+            using var response = await _httpClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
 
             var json = await response.Content.ReadAsStringAsync();

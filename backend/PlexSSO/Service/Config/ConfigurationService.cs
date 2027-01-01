@@ -28,6 +28,10 @@ public class ConfigurationService : IConfigurationService
         WriteIndented = true
     };
     
+    // The same on Linux and macOS
+    private const int UnixErrorBusy = 16;
+    private const int UnixErrorReadOnlyFileSystem = 30;
+
     private readonly IConfiguration _configuration;
     private readonly string _configDirectory;
     private readonly Dictionary<string, object> _pluginConfigs;
@@ -114,9 +118,20 @@ public class ConfigurationService : IConfigurationService
                 var updated = value.Deserialize(type, SerializerConfig)
                               ?? throw new JsonException("Config cannot be null");
                 foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                             .Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0))
+                             .Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0
+                                         && p.GetCustomAttribute<PlexSSO.Plugin.ManagedAttribute>() == null))
                 {
-                    property.SetValue(cached, property.GetValue(updated));
+                    var newValue = property.GetValue(updated);
+                    // Preserve internal [Secret] string properties (e.g. OIDC signingKey / sessionIdKey)
+                    // when omitted from a plugin config update payload.
+                    if (property.PropertyType == typeof(string)
+                        && property.GetCustomAttribute<PlexSSO.Plugin.SecretAttribute>() != null
+                        // Ignoring case, as reading the config does: a key that was sent empty is meant to be cleared
+                        && !value.Any(sent => sent.Key.Equals(property.Name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+                    property.SetValue(cached, newValue);
                 }
                 SaveConfig(GetPluginConfigFile(key), cached);
             }
@@ -154,8 +169,92 @@ public class ConfigurationService : IConfigurationService
     
     private static void SaveConfig<T>(string configFile, T config)
     {
-        File.WriteAllText(configFile, JsonSerializer.Serialize(config, SerializerConfig), Encoding.UTF8);
-        RestrictPermissions(configFile);
+        var json = JsonSerializer.Serialize(config, SerializerConfig);
+        // Replace what a link points to, not the link itself
+        if (new FileInfo(configFile).LinkTarget != null)
+        {
+            configFile = File.ResolveLinkTarget(configFile, returnFinalTarget: true)?.FullName ?? configFile;
+        }
+        var dir = Path.GetDirectoryName(Path.GetFullPath(configFile)) ?? Environment.CurrentDirectory;
+        var tmpFile = Path.Join(dir, $".{Path.GetFileName(configFile)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+            FileStream stream;
+            try
+            {
+                stream = new FileStream(tmpFile, options);
+            }
+            catch (Exception e) when (IsNotPermitted(e))
+            {
+                // The file may be writable even though its directory isn't
+                OverwriteConfig(configFile, json);
+                return;
+            }
+            // Anything else that goes wrong, such as a full disk, must leave the existing file alone
+            using (stream)
+            {
+                stream.Write(Encoding.UTF8.GetBytes(json));
+                stream.Flush(flushToDisk: true);
+            }
+            try
+            {
+                File.Move(tmpFile, configFile, overwrite: true);
+            }
+            catch (Exception e) when (IsNotPermitted(e) || IsUnixError(e, UnixErrorBusy))
+            {
+                // A file that is itself a mount point, such as a single file mounted into a container, can't be replaced
+                OverwriteConfig(configFile, json);
+                return;
+            }
+            RestrictPermissions(configFile);
+        }
+        finally
+        {
+            if (File.Exists(tmpFile))
+            {
+                try { File.Delete(tmpFile); } catch { /* best-effort cleanup */ }
+            }
+        }
+    }
+
+    private static void OverwriteConfig(string configFile, string json)
+    {
+        if (File.Exists(configFile))
+        {
+            RestrictPermissions(configFile);
+        }
+        // Not FileMode.Create, which would empty the file before there is anything to put in it
+        var options = new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+        using var stream = new FileStream(configFile, options);
+        var content = Encoding.UTF8.GetBytes(json);
+        stream.Write(content);
+        stream.SetLength(content.Length);
+        stream.Flush(flushToDisk: true);
+    }
+
+    private static bool IsNotPermitted(Exception e)
+    {
+        return e is UnauthorizedAccessException || IsUnixError(e, UnixErrorReadOnlyFileSystem);
+    }
+
+    // .NET has no exceptions of their own for these, but keeps the error number
+    private static bool IsUnixError(Exception e, int error)
+    {
+        return !OperatingSystem.IsWindows() && e is IOException && e.HResult == error;
     }
 
     // Config files can hold secrets (OIDC signing key, service API keys), so keep them owner-only

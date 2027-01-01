@@ -56,24 +56,70 @@ public class OidcService : IOidcService
                 "that domain is fully trusted. See docs/oidc-plugin.md.");
         }
             
-        var rsa = RSA.Create(_config.SigningKeySizeBits);
+        var configChanged = false;
+        if (_config.SigningKeyGeneration < OidcConfig.CurrentSigningKeyGeneration)
+        {
+            if (!string.IsNullOrWhiteSpace(_config.SigningKey))
+            {
+                Console.WriteLine(
+                    "WARNING: replacing the oidc signing key. Earlier versions published the private key at /oidc/jwks, so anyone " +
+                    "who could reach it could forge sign-ins. Restart OIDC clients that don't pick up the new key. " +
+                    "See docs/oidc-plugin.md.");
+                // Those versions saved their default of 2048, so it says nothing about what was wanted
+                _config.SigningKeySizeBits = Math.Max(_config.SigningKeySizeBits, 4096);
+            }
+            // The old key is not kept for tokens it already signed, as forged ones would be accepted too
+            _config.SigningKey = null;
+            _config.SessionIdKey = null;
+            _config.SigningKeyGeneration = OidcConfig.CurrentSigningKeyGeneration;
+            configChanged = true;
+        }
+
+        var targetKeyBits = Math.Clamp(_config.SigningKeySizeBits, 2048, 8192);
+        RSA rsa = null;
         if (!string.IsNullOrWhiteSpace(_config.SigningKey))
         {
+            rsa = RSA.Create();
             rsa.FromXmlString(_config.SigningKey);
+            if (rsa.KeySize < targetKeyBits)
+            {
+                rsa.Dispose();
+                rsa = null;
+            }
+        }
+        if (rsa == null)
+        {
+            rsa = RSA.Create(targetKeyBits);
+            _config.SigningKey = rsa.ToXmlString(true);
+            configChanged = true;
+        }
+
+        // RFC 7638 JWK thumbprint kid so key rotation works cleanly with JWKS-caching clients
+        var publicOnlyKey = new RsaSecurityKey(rsa.ExportParameters(includePrivateParameters: false));
+        var publicJwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(publicOnlyKey);
+        var thumbprintKid = Base64UrlEncoder.Encode(publicJwk.ComputeJwkThumbprint());
+        _signingKey = new RsaSecurityKey(rsa) { KeyId = thumbprintKid };
+
+        // Dedicated symmetric key for session-ID HMACs (decoupled from the asymmetric signing key)
+        if (!string.IsNullOrWhiteSpace(_config.SessionIdKey))
+        {
+            _sessionIdKey = Convert.FromBase64String(_config.SessionIdKey);
         }
         else
         {
-            var xml = rsa.ToXmlString(true);
-            _config.SigningKey = xml;
+            _sessionIdKey = RandomNumberGenerator.GetBytes(32);
+            _config.SessionIdKey = Convert.ToBase64String(_sessionIdKey);
+            configChanged = true;
+        }
+        if (configChanged)
+        {
             configService.SavePluginConfig(OidcConstants.PluginName, _config);
         }
-        _signingKey = new RsaSecurityKey(rsa) { KeyId = "plexsso-signing-key" };
-        _sessionIdKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, rsa.ExportRSAPrivateKey(), 32,
-            info: "plexsso-oidc-sid"u8.ToArray());
         
+        var authCodeLifetimeSeconds = Math.Clamp(_config.AuthorizationCodeLifetimeSeconds, 10, 600);
         _authCodes = new MemoryCache(new MemoryCacheOptions
         {
-            ExpirationScanFrequency = TimeSpan.FromSeconds(_config.AuthorizationCodeLifetimeSeconds)
+            ExpirationScanFrequency = TimeSpan.FromSeconds(authCodeLifetimeSeconds)
         });
 
         foreach (var duplicate in (_config.Clients ?? []).GroupBy(c => c.ClientId).Where(group => group.Count() > 1))
@@ -81,6 +127,13 @@ public class OidcService : IOidcService
             Console.WriteLine(
                 $"WARNING: oidc client \"{duplicate.Key}\" is listed more than once. Only the redirectUris of the later entries " +
                 "are used: every other setting comes from the first.");
+        }
+
+        foreach (var client in (_config.Clients ?? []).Where(c => c.RedirectUris?.Any(uri => !string.IsNullOrWhiteSpace(uri)) != true))
+        {
+            Console.WriteLine(
+                $"WARNING: oidc client \"{client.ClientId}\" has no redirectUris, so nobody can sign in to it. " +
+                "trustCookieDomainClients only applies to clients that aren't listed.");
         }
 
         foreach (var client in (_config.Clients ?? []).Where(c =>
@@ -153,9 +206,16 @@ public class OidcService : IOidcService
             return true;
         }
 
+        // If the client_id is explicitly registered, only its own registered RedirectUris are allowed
+        // (never weaken a registered client's redirect_uri pinning via TrustCookieDomainClients).
+        var registeredClient = FindClient(clientId);
+        if (registeredClient != null)
+        {
+            return false;
+        }
+
         // A shared identity is only ever handed to that client's own registered addresses
         return _config.TrustCookieDomainClients
-               && GetSharedSubject(FindClient(clientId)) == null
                && IsWithinCookieDomain(redirectUri);
     }
 
@@ -171,6 +231,11 @@ public class OidcService : IOidcService
         }
         // Anyone on the network could read a code sent over plain HTTP. Clients that need it can be registered
         if (uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return false;
+        }
+        // Reject fragments and embedded credentials per RFC 6749 §3.1.2
+        if (!string.IsNullOrEmpty(uri.Fragment) || !string.IsNullOrEmpty(uri.UserInfo))
         {
             return false;
         }
@@ -222,7 +287,7 @@ public class OidcService : IOidcService
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object>
         {
-            [JwtRegisteredClaimNames.Jti] = Guid.NewGuid().ToString("N"),
+            [JwtRegisteredClaimNames.Jti] = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(16)),
             [JwtRegisteredClaimNames.Sid] = session.SessionId,
             ["events"] = new Dictionary<string, object> { [BackchannelLogoutEvent] = new Dictionary<string, object>() }
         };
@@ -415,7 +480,8 @@ public class OidcService : IOidcService
             return null;
         }
 
-        var code = Guid.NewGuid().ToString("N");
+        var code = Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
+        var codeLifetime = Math.Clamp(_config.AuthorizationCodeLifetimeSeconds, 10, 600);
         var item = new OidcAuthCodeItem
         {
             ClientId = clientId,
@@ -425,12 +491,12 @@ public class OidcService : IOidcService
             CodeChallenge = codeChallenge,
             Scope = scope,
             IssueNumber = Interlocked.Increment(ref _lastIssueNumber),
-            ExpiresAt = DateTime.UtcNow.AddSeconds(_config.AuthorizationCodeLifetimeSeconds)
+            ExpiresAt = DateTime.UtcNow.AddSeconds(codeLifetime)
         };
 
         _authCodes.Set(code, item, new MemoryCacheEntryOptions
         {
-            AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(_config.AuthorizationCodeLifetimeSeconds)
+            AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(codeLifetime)
         });
         return code;
     }
